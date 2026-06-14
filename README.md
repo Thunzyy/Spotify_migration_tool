@@ -2,6 +2,10 @@
 
 Spotify Migration Tool is a user-friendly web application designed to help you move your entire music library (Liked Songs and Playlists) from one Spotify account to another. Built with Python (Flask). Ideal for users switching accounts to cheaper regions or new profiles.
 
+## Documentation
+
+- [Architecture technique](docs/ARCHITECTURE.md)
+
 ## Live Demo
 
 [https://spotify-migration-tool.onrender.com](https://spotify-migration-tool.onrender.com)
