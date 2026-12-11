@@ -103,7 +103,7 @@ function Running({ saved }: { saved: SavedTransfer }) {
             <Text className="text-4xl font-semibold tabular-nums leading-none">{percent} %</Text>
             <Text className="pb-0.5 text-sm tabular-nums text-muted-foreground">
               {remaining && !waitMin ? `${t.remaining(remaining)}  ·  ` : ''}
-              {t.outOf(done, total)}
+              {t.outOfItems(done, total)}
             </Text>
           </View>
           <Progress value={percent} className="h-2 bg-neutral-800" />
@@ -208,10 +208,11 @@ function useWakeLock(on: boolean) {
   }, [on]);
 }
 
-function itemReason(f: { uri?: string; status?: number }, t: Dict) {
+function itemReason(f: { uri?: string; status?: number }, t: Dict): string {
   if (!f.uri) return t.stepStopped;
   if (f.status === 404) return t.notFoundItem;
   if (f.status === 403) return t.unavailableItem;
+  if (f.status && f.status >= 500) return t.serverItem;
   return t.refusedItem;
 }
 
@@ -239,7 +240,8 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
   const failed = report.steps.flatMap((s) =>
     s.failed.map((f) => ({
       name: f.name ?? stepTitle(s, t),
-      reason: f.name ? `${stepTitle(s, t)}  ·  ${itemReason(f, t)}` : itemReason(f, t),
+      reason: itemReason(f, t),
+      where: [f.by, f.name ? stepTitle(s, t) : undefined].filter(Boolean).join('  ·  '),
     }))
   );
 
@@ -286,7 +288,10 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
                   <Text className="text-[15px]" numberOfLines={1}>
                     {f.name}
                   </Text>
-                  <Text className="text-sm text-muted-foreground">{f.reason}</Text>
+                  <Text className="text-sm text-muted-foreground" numberOfLines={1}>
+                    <Text className="text-sm text-foreground/80">{f.reason}</Text>
+                    {f.where ? `  ·  ${f.where}` : ''}
+                  </Text>
                 </View>
               ))}
             </List>

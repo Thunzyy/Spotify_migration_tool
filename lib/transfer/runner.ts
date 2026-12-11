@@ -40,6 +40,8 @@ export interface FailedItem {
   uri?: string;
   name?: string;
   message: string;
+  /** Artist or show, when known. */
+  by?: string;
   /** HTTP status Spotify answered with, when there was one. */
   status?: number;
 }
@@ -238,7 +240,8 @@ function failure(item: LibraryItem | undefined, error: unknown, uri?: string): F
   if (typeof status === 'number') f.status = status;
   const u = item?.uri ?? uri;
   if (u) f.uri = u;
-  if (item?.name) f.name = itemLabel(item);
+  if (item?.name) f.name = item.name;
+  if (item?.by) f.by = item.by;
   return f;
 }
 

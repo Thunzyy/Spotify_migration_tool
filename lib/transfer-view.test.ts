@@ -118,4 +118,26 @@ describe('prepareRetry', () => {
     expect(retryableCount(withTrackFailure)).toBe(0);
     expect(prepareRetry({ ...saved, report: withTrackFailure })).toBeNull();
   });
+
+  it('does not offer to retry items Spotify cannot find or does not offer to the account', () => {
+    const report = {
+      totals: { added: 0, alreadyThere: 0, skippedLocal: 0, failed: 3 },
+      steps: [
+        {
+          stepId: 'albums',
+          kind: 'albums',
+          added: 0,
+          alreadyThere: 0,
+          skippedLocal: 0,
+          failed: [
+            { uri: 'spotify:album:a', message: 'gone', status: 404 },
+            { uri: 'spotify:album:b', message: 'region', status: 403 },
+            { uri: 'spotify:album:c', message: 'busy', status: 400 },
+          ],
+          status: 'done',
+        },
+      ],
+    } as unknown as Parameters<typeof retryableCount>[0];
+    expect(retryableCount(report)).toBe(1);
+  });
 });

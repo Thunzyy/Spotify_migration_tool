@@ -133,10 +133,14 @@ export default function HomeScreen() {
                 right={
                   <View className="-mr-2 flex-row">
                     <Button variant="ghost" size="sm" className="h-10 px-2" onPress={() => app.setAllPlaylists(true)}>
-                      <Text className="font-normal">{t.selectAll}</Text>
+                      <Text className={cn('font-normal', app.selectedPlaylistIds.length === playlists.length && 'text-muted-foreground')}>
+                        {t.selectAll}
+                      </Text>
                     </Button>
                     <Button variant="ghost" size="sm" className="h-10 px-2" onPress={() => app.setAllPlaylists(false)}>
-                      <Text className="font-normal">{t.selectNone}</Text>
+                      <Text className={cn('font-normal', app.selectedPlaylistIds.length === 0 && 'text-muted-foreground')}>
+                        {t.selectNone}
+                      </Text>
                     </Button>
                   </View>
                 }>
