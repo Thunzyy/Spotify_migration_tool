@@ -68,10 +68,12 @@ const TYPES = {
   '.woff2': 'font/woff2',
 };
 
-const { handleSettings } = createRequire(import.meta.url)('./settings-env.cjs');
+const require = createRequire(import.meta.url);
+const { handleSettings } = require('./settings-env.cjs');
+const { handleSpotify } = require('./spotify-proxy.cjs');
 
 const server = http.createServer((req, res) => {
-  if (handleSettings(req, res)) return;
+  if (handleSettings(req, res) || handleSpotify(req, res)) return;
   const pathname = decodeURIComponent(new URL(req.url, URL_).pathname);
   let file = path.join(dist, pathname);
   if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {

@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { Redirect, useRouter } from 'expo-router';
 import * as React from 'react';
 import { Linking, View } from 'react-native';
+import { useQuotaText } from '@/lib/use-quota';
 
 const SPOTIFY = 'https://open.spotify.com/collection/tracks';
 
@@ -58,8 +59,10 @@ function Running({ saved }: { saved: SavedTransfer }) {
   const waitMin = app.run.waitUntil && app.run.waitUntil > now ? Math.ceil((app.run.waitUntil - now) / 60_000) : 0;
   const remaining = useRemainingMinutes(running, done, total, now);
   const stopping = app.run.phase === 'stopping';
-  const errorText =
-    app.run.error === 'accounts'
+  const quotaText = useQuotaText();
+  const errorText = quotaText
+    ? quotaText
+    : app.run.error === 'accounts'
       ? t.runAccounts
       : app.run.error === 'expired'
         ? t.sessionExpired

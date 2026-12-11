@@ -103,9 +103,7 @@ function AccountCard({
           ? t.networkError
           : account.error === 'limited'
             ? t.accountLimited
-            : account.error === 'quota'
-              ? t.quotaExceeded
-            : undefined;
+            : undefined; // a spent quota is said once, under the cards
 
   const change = async () => {
     await app.disconnect(role);
@@ -214,7 +212,7 @@ function AccountCard({
                   {role === 'source' ? t.sourceEmpty : t.destEmpty}
                 </Text>
               </View>
-              {readOnly ? null : (
+              {readOnly || account.error === 'quota' ? null : (
                 <Button
                   variant={primary ? 'default' : 'outline'}
                   className="h-11 rounded-full px-6"

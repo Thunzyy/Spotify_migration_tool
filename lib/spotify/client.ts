@@ -28,7 +28,14 @@ export interface CreateClientOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Called before waiting out a 429, with the wait Spotify asked for. */
   onRateLimit?: (waitMs: number) => void;
+  /** Shared by every client: until when a spent quota blocks all calls (epoch ms). */
+  gate?: QuotaGate;
+  now?: () => number;
 }
+
+export type QuotaGate = { until(): number; block(untilMs: number): void };
+
+const QUOTA_BODY = { error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } };
 
 const MAX_RATE_LIMIT_TRIES = 10;
 const SERVER_ERROR_BACKOFF_MS = [500, 1000, 2000];
@@ -87,6 +94,7 @@ function retryAfterMs(res: Response, tries: number): number {
 export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const sleep = opts.sleep ?? defaultSleep;
+  const now = opts.now ?? Date.now;
 
   async function request<T>(method: string, path: string, query?: Query, body?: unknown): Promise<T> {
     const url = buildUrl(path, query);
@@ -98,6 +106,8 @@ export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
     let forceRefresh = false;
 
     for (;;) {
+      // Spotify said when the quota comes back: sending anything before only wastes it.
+      if (opts.gate && opts.gate.until() > now()) throw new SpotifyApiError(429, 'Quota exceeded', QUOTA_BODY);
       const token = await opts.getToken(forceRefresh ? { forceRefresh: true } : undefined);
       forceRefresh = false;
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
@@ -122,7 +132,11 @@ export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
       if (res.status === 429) {
         const limitBody = parseBody(await safeText(res));
         // A spent Development Mode quota lasts far longer than a burst limit: Spotify asks not to retry.
-        if (isQuotaExceeded(limitBody)) throw new SpotifyApiError(429, 'Quota exceeded', limitBody);
+        if (isQuotaExceeded(limitBody)) {
+          const seconds = Number(res.headers.get('Retry-After'));
+          if (opts.gate && Number.isFinite(seconds) && seconds > 0) opts.gate.block(now() + seconds * 1000);
+          throw new SpotifyApiError(429, 'Quota exceeded', limitBody);
+        }
         rateLimitTries++;
         if (rateLimitTries >= MAX_RATE_LIMIT_TRIES) {
           throw new SpotifyApiError(429, 'Rate limited', limitBody);

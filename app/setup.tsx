@@ -12,6 +12,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { Check } from 'lucide-react-native';
 import * as React from 'react';
 import { Linking, Pressable, View } from 'react-native';
+import { useQuotaText } from '@/lib/use-quota';
 
 /**
  * First-run guide, in the order Spotify needs it: the destination account owns the app
@@ -22,7 +23,7 @@ type StepId = (typeof STEPS)[number];
 /** Steps done on the Spotify Dashboard: nothing to check, the user moves on. */
 const MANUAL: StepId[] = ['login', 'app', 'uri'];
 
-function accountError(account: Account, t: Dict) {
+function accountError(account: Account, t: Dict, quotaText?: string) {
   switch (account.error) {
     case 'refused':
       return t.refusedBody;
@@ -35,7 +36,7 @@ function accountError(account: Account, t: Dict) {
     case 'limited':
       return t.accountLimited;
     case 'quota':
-      return t.quotaExceeded;
+      return quotaText ?? t.quotaExceeded;
     default:
       return undefined;
   }
@@ -44,6 +45,7 @@ function accountError(account: Account, t: Dict) {
 export default function SetupScreen() {
   const { t } = useI18n();
   const app = useApp();
+  const quotaText = useQuotaText();
   const router = useRouter();
   const [saved, setSaved] = React.useState<StepId | null | undefined>(undefined);
   const [value, setValue] = React.useState('');
@@ -152,7 +154,7 @@ export default function SetupScreen() {
     dest: {
       title: t.obDest,
       detail: t.obDestDetail,
-      body: accountError(dest, t) ? <Text className="text-sm text-destructive">{accountError(dest, t)}</Text> : null,
+      body: accountError(dest, t, quotaText) ? <Text className="text-sm text-destructive">{accountError(dest, t, quotaText)}</Text> : null,
       actions: (
         <Button disabled={dest.status === 'loading'} onPress={() => app.connect('dest')}>
           <Text>{dest.status === 'loading' ? t.obConnecting : dest.status === 'error' ? t.retry : t.connect}</Text>
@@ -178,8 +180,8 @@ export default function SetupScreen() {
       detail: t.obSourceDetail,
       body: sameAccount ? (
         <Text className="text-sm font-medium text-destructive">{t.sameAccount}</Text>
-      ) : accountError(source, t) ? (
-        <Text className="text-sm text-destructive">{accountError(source, t)}</Text>
+      ) : accountError(source, t, quotaText) ? (
+        <Text className="text-sm text-destructive">{accountError(source, t, quotaText)}</Text>
       ) : null,
       actions: (
         <>

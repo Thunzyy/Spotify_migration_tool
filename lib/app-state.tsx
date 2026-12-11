@@ -6,7 +6,15 @@ import {
   startLogin,
   type Role,
 } from '@/lib/spotify/auth';
-import { createSpotifyClient, isQuotaExceeded, SpotifyApiError, type SpotifyClient } from '@/lib/spotify/client';
+import {
+  API_BASE,
+  createSpotifyClient,
+  isQuotaExceeded,
+  SpotifyApiError,
+  type QuotaGate,
+  type SpotifyClient,
+} from '@/lib/spotify/client';
+import { Platform } from 'react-native';
 import { loadFileClientId, saveFileClientId } from '@/lib/settings-file';
 import { loadJSON, remove, saveJSON } from '@/lib/storage';
 import {
@@ -117,6 +125,8 @@ export type State = {
   run: RunState;
   /** The first-run guide is done: both accounts were connected once. */
   onboarded: boolean;
+  /** Spotify's quota is spent until then (epoch ms): no call is sent before. */
+  quotaUntil: number | null;
 };
 
 type Actions = {
@@ -146,6 +156,16 @@ const KEYS: Record<LibraryKey, true> = { liked: true, playlists: true, albums: t
 const EMPTY_ACCOUNTS: Record<Role, Account> = { source: { status: 'empty' }, dest: { status: 'empty' } };
 
 type ActiveRun = { controller: AbortController; done: Promise<void>; timer: ReturnType<typeof setTimeout> | null };
+
+/**
+ * On the web, Web API calls go through this computer's server (scripts/spotify-proxy.cjs):
+ * the browser hides Spotify's Retry-After, and the relay passes it back.
+ */
+const relayFetch: typeof fetch | undefined =
+  Platform.OS === 'web'
+    ? (input, init) =>
+        fetch(typeof input === 'string' && input.startsWith(API_BASE) ? '/api/spotify/v1/' + input.slice(API_BASE.length) : input, init)
+    : undefined;
 
 function haltError(status?: number): RunError {
   if (status === 401) return 'expired';
@@ -180,6 +200,7 @@ export function AppProvider({
     activity: [],
     run: { phase: 'idle' },
     onboarded: false,
+    quotaUntil: null,
     ...initial,
   }));
   const fixed = initial != null;
@@ -190,6 +211,7 @@ export function AppProvider({
   const transferRef = React.useRef<SavedTransfer | null>(state.transfer);
   const stateRef = React.useRef(state);
   stateRef.current = state;
+  const quotaRef = React.useRef<number>(state.quotaUntil ?? 0);
 
   const patch = React.useCallback((p: Partial<State> | ((s: State) => Partial<State>)) => {
     setState((s) => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }));
@@ -197,9 +219,19 @@ export function AppProvider({
 
   const clients = React.useMemo(() => {
     if (!state.clientId) return null;
+    const gate: QuotaGate = {
+      until: () => quotaRef.current,
+      block: (until) => {
+        quotaRef.current = until;
+        void saveJSON('quotaUntil', until);
+        setState((s) => ({ ...s, quotaUntil: until }));
+      },
+    };
     const make = (role: Role): SpotifyClient =>
       createSpotifyClient({
         getToken: createTokenProvider(state.clientId!, role),
+        gate,
+        fetchImpl: relayFetch,
         onRateLimit: (ms) => {
           if (ms >= 5000) setState((s) => ({ ...s, run: { ...s.run, waitUntil: Date.now() + ms } }));
         },
@@ -284,14 +316,16 @@ export function AppProvider({
       return;
     }
     (async () => {
-      const [stored, fromFile, transfer, onboardedFlag, sourceSession, destSession] = await Promise.all([
+      const [stored, fromFile, transfer, onboardedFlag, sourceSession, destSession, quotaUntil] = await Promise.all([
         loadJSON<string>('clientId'),
         loadFileClientId(),
         loadJSON<SavedTransfer>('transfer'),
         loadJSON<boolean>('onboarded'),
         hasSession('source'),
         hasSession('dest'),
+        loadJSON<number>('quotaUntil'),
       ]);
+      quotaRef.current = quotaUntil ?? 0;
       // The file is shared by every browser: it wins. Logins made with another Client ID no longer apply.
       let clientId = stored;
       if (fromFile && fromFile !== stored) {
@@ -308,6 +342,7 @@ export function AppProvider({
         run: { phase: transfer && !transfer.report ? 'paused' : transfer?.report ? 'finished' : 'idle' },
         // Set up before the guide existed: both logins are there, nothing to guide.
         onboarded: onboardedFlag ?? (sourceSession && destSession),
+        quotaUntil: quotaUntil && quotaUntil > Date.now() ? quotaUntil : null,
         ready: true,
       });
     })();
@@ -316,6 +351,18 @@ export function AppProvider({
   React.useEffect(() => {
     if (!fixed && state.ready && clients) reloadAccounts();
   }, [fixed, state.ready, clients, reloadAccounts]);
+
+  // The quota comes back: load the accounts again, once.
+  React.useEffect(() => {
+    if (fixed || !state.quotaUntil) return;
+    const timer = setTimeout(() => {
+      quotaRef.current = 0;
+      void remove('quotaUntil');
+      patch({ quotaUntil: null });
+      reloadAccounts();
+    }, Math.max(0, state.quotaUntil - Date.now()) + 1000);
+    return () => clearTimeout(timer);
+  }, [fixed, state.quotaUntil, patch, reloadAccounts]);
 
   const persistTransfer = React.useCallback(
     (next: SavedTransfer | null) => {

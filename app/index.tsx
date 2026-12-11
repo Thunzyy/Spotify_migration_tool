@@ -16,6 +16,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { Bookmark, CirclePause, Disc3, Heart, ListMusic, MicVocal, Podcast, type LucideIcon } from 'lucide-react-native';
 import * as React from 'react';
 import { View } from 'react-native';
+import { useQuotaText } from '@/lib/use-quota';
 
 const CATEGORIES: Category[] = ['liked', 'playlists', 'albums', 'shows', 'episodes', 'artists'];
 
@@ -32,6 +33,7 @@ const CATEGORY_ICONS: Record<Category, LucideIcon> = {
 export default function HomeScreen() {
   const { t } = useI18n();
   const app = useApp();
+  const quotaText = useQuotaText();
   const router = useRouter();
   const [starting, setStarting] = React.useState(false);
 
@@ -98,8 +100,8 @@ export default function HomeScreen() {
             ? t.nextChange
             : source.error === 'refused' || dest.error === 'refused'
               ? t.nextFix(source.error === 'refused' ? 'source' : 'dest')
-              : source.error === 'quota' || dest.error === 'quota'
-                ? t.quotaExceeded
+              : quotaText || source.error === 'quota' || dest.error === 'quota'
+                ? (quotaText ?? t.quotaExceeded)
               : source.error === 'limited' || dest.error === 'limited'
                 ? t.accountLimited
               : source.status === 'loading' || dest.status === 'loading'

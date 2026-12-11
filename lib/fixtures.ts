@@ -177,6 +177,17 @@ export function fixtureFromUrl(): Partial<State> | undefined {
       return { ...ready, accounts: { source: ready.accounts.source, dest: { status: 'ready', profile: source, counts: SOURCE_COUNTS } } };
     case 'ready':
       return ready;
+    // Spotify's quota is spent: last known accounts, nothing loaded, the time it comes back.
+    case 'quota':
+      return {
+        ...ready,
+        accounts: {
+          source: { ...ready.accounts.source, error: 'quota' },
+          dest: { ...ready.accounts.dest, error: 'quota' },
+        },
+        library: { failed: [] },
+        quotaUntil: Date.now() + 6 * 3600_000,
+      };
     case 'running':
       return { ...ready, transfer: transfer('running'), activity: activity(), run: { phase: 'running' } };
     case 'paused':

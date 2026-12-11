@@ -86,6 +86,28 @@ describe('createSpotifyClient', () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
+  it('remembers until when a spent quota blocks, and sends nothing until then', async () => {
+    let until = 0;
+    const gate = { until: () => until, block: vi.fn((t: number) => (until = t)) };
+    const fetchImpl = vi.fn(async () =>
+      response(429, { error: { status: 429, reason: 'QUOTA_EXCEEDED' } }, { 'Retry-After': '56253' }),
+    );
+    const client = createSpotifyClient({ getToken: async () => 't', fetchImpl, sleep: vi.fn(), gate, now: () => 1_000 });
+    const first = await rejection(client.get('me'));
+    expect(first.status).toBe(429);
+    expect(gate.block).toHaveBeenCalledWith(1_000 + 56_253_000);
+    const second = await rejection(client.get('me/playlists'));
+    expect(second.status).toBe(429);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends again once the block is over', async () => {
+    const gate = { until: () => 5_000, block: vi.fn() };
+    const fetchImpl = vi.fn(async () => response(200, { id: 'me' }));
+    const client = createSpotifyClient({ getToken: async () => 't', fetchImpl, sleep: vi.fn(), gate, now: () => 6_000 });
+    await expect(client.get('me')).resolves.toEqual({ id: 'me' });
+  });
+
   it('gives up after 10 rate limited tries', async () => {
     const { client, fetchImpl } = setup(Array.from({ length: 12 }, () => response(429)));
     const err = await rejection(client.get('me'));
