@@ -7,6 +7,7 @@ import {
   type Role,
 } from '@/lib/spotify/auth';
 import { createSpotifyClient, SpotifyApiError, type SpotifyClient } from '@/lib/spotify/client';
+import { loadFileClientId, saveFileClientId } from '@/lib/settings-file';
 import { loadJSON, remove, saveJSON } from '@/lib/storage';
 import {
   fetchFollowedArtists,
@@ -251,10 +252,20 @@ export function AppProvider({
       return;
     }
     (async () => {
-      const [clientId, transfer] = await Promise.all([
+      const [stored, fromFile, transfer] = await Promise.all([
         loadJSON<string>('clientId'),
+        loadFileClientId(),
         loadJSON<SavedTransfer>('transfer'),
       ]);
+      // The file is shared by every browser: it wins. Logins made with another Client ID no longer apply.
+      let clientId = stored;
+      if (fromFile && fromFile !== stored) {
+        if (stored) await Promise.all([clearSession('source'), clearSession('dest')]);
+        await saveJSON('clientId', fromFile);
+        clientId = fromFile;
+      } else if (stored && fromFile === null) {
+        void saveFileClientId(stored); // saved before the file existed: share it now
+      }
       transferRef.current = transfer;
       patch({
         clientId: clientId ?? process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID ?? null,
@@ -413,6 +424,7 @@ export function AppProvider({
       if (id !== state.clientId) await Promise.all([clearSession('source'), clearSession('dest')]);
       if (id) await saveJSON('clientId', id);
       else await remove('clientId');
+      await saveFileClientId(id);
       patch({ clientId: id, accounts: EMPTY_ACCOUNTS, library: { failed: [] } });
     },
     connect: async (role) => {

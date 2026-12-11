@@ -1,6 +1,7 @@
 // Installs dependencies, builds the web app when the sources changed, serves it on
 // http://127.0.0.1:8081 and opens the browser. Used by the double-click launchers.
 import { execSync, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -67,7 +68,10 @@ const TYPES = {
   '.woff2': 'font/woff2',
 };
 
+const { handleSettings } = createRequire(import.meta.url)('./settings-env.cjs');
+
 const server = http.createServer((req, res) => {
+  if (handleSettings(req, res)) return;
   const pathname = decodeURIComponent(new URL(req.url, URL_).pathname);
   let file = path.join(dist, pathname);
   if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
