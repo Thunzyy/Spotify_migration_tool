@@ -1,7 +1,9 @@
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
-import { useI18n, type Lang } from '@/lib/i18n';
+import { useApp } from '@/lib/app-state';
+import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { usePathname, useRouter } from 'expo-router';
 import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -44,24 +46,34 @@ export function Screen({
   );
 }
 
+/** App name, then the two tabs: the transfer and the settings. */
 function Header() {
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
+  const app = useApp();
+  const router = useRouter();
+  const path = usePathname();
+  const onSettings = path === '/settings' || path === '/setup';
+  const tabs = [
+    { label: t.tabTransfer, active: !onSettings, href: app.transfer ? '/transfer' : '/' },
+    { label: t.tabSettings, active: onSettings, href: '/settings' },
+  ] as const;
   return (
-    <View className="h-10 flex-row items-center justify-between">
-      <Text className="text-base font-semibold">{t.appName}</Text>
-      <View className="flex-row gap-1" role="radiogroup" aria-label={t.language}>
-        {(['fr', 'en'] as Lang[]).map((l) => (
+    <View className="h-10 flex-row items-center justify-between gap-3">
+      <Text className="text-base font-semibold" numberOfLines={1}>
+        {t.appName}
+      </Text>
+      <View className="flex-row gap-1" role="tablist">
+        {tabs.map((tab) => (
           <Button
-            key={l}
+            key={tab.label}
             size="sm"
             variant="ghost"
-            role="radio"
-            aria-checked={lang === l}
-            aria-label={l === 'fr' ? 'Français' : 'English'}
-            onPress={() => setLang(l)}
-            className={cn('h-9 w-11 px-0', lang === l && 'border border-border')}>
-            <Text className={cn('text-xs', lang === l ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}>
-              {l.toUpperCase()}
+            role="tab"
+            aria-selected={tab.active}
+            onPress={() => !tab.active && router.navigate(tab.href)}
+            className={cn('h-9 px-3', tab.active && 'bg-secondary')}>
+            <Text className={cn('text-sm', tab.active ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground')}>
+              {tab.label}
             </Text>
           </Button>
         ))}

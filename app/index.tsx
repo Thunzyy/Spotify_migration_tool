@@ -21,6 +21,7 @@ export default function HomeScreen() {
   const { t } = useI18n();
   const app = useApp();
   const router = useRouter();
+  const [starting, setStarting] = React.useState(false);
 
   const { source, dest } = app.accounts;
   const sameAccount = source.status === 'ready' && dest.status === 'ready' && source.profile?.id === dest.profile?.id;
@@ -70,13 +71,25 @@ export default function HomeScreen() {
               : !bothReady
                 ? t.nextConnect(source.status === 'ready' ? 'dest' : 'source')
                 : selectedCount
-                  ? t.selectedItems(selectedCount)
+                  ? dest.profile?.email
+                    ? t.toEmail(selectedCount, dest.profile.email)
+                    : t.selectedItems(selectedCount)
                   : stillLoading
                     ? t.loading
                     : t.nothingSelected}
           </Text>
-          <Button size="lg" disabled={!bothReady || !selectedCount} onPress={() => router.push('/review')}>
-            <Text>{t.review}</Text>
+          <Button
+            size="lg"
+            className="h-12 rounded-full px-8"
+            disabled={!bothReady || !selectedCount || starting}
+            onPress={() => {
+              const plan = app.preparePlan();
+              if (!plan) return;
+              setStarting(true);
+              app.start(plan);
+              router.replace('/transfer');
+            }}>
+            <Text className="text-base font-semibold">{t.start}</Text>
           </Button>
         </View>
       }>
@@ -166,14 +179,6 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      <View className="flex-row items-center gap-1">
-        <Text className="text-sm text-muted-foreground">
-          Client ID {app.clientId.slice(0, 6)}…{app.clientId.slice(-4)}
-        </Text>
-        <Button variant="link" size="sm" className="h-10 px-1" onPress={() => router.push('/setup')}>
-          <Text className="font-medium text-foreground">{t.changeClientId}</Text>
-        </Button>
-      </View>
     </Screen>
   );
 }
