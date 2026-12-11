@@ -89,7 +89,7 @@
                         {% for pl in source_playlists %}
                             <label class="custom-checkbox">
                                 <input type="checkbox" name="playlist" value="{{ pl.id }}" checked class="pl-checkbox">
-                                <span>{{ pl.name }}</span>
+                                <span>{{ pl.name }}{% if pl.followed %} <small class="pl-tag" title="Not owned by the source account: it will be followed, not copied">followed</small>{% endif %}</span>
                             </label>
                         {% endfor %}
                     {% else %}

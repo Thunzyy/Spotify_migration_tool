@@ -11,7 +11,7 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev_secret_key_fixed_12345")
 app.config['SESSION_COOKIE_NAME'] = 'SpotifyTransferSession'
 
-SCOPE_SOURCE = "user-library-read playlist-read-private user-read-private"
+SCOPE_SOURCE = "user-library-read playlist-read-private playlist-read-collaborative user-read-private"
 SCOPE_DEST = "user-library-modify playlist-modify-private playlist-modify-public user-read-private"
 
 CACHE_SOURCE = ".cache-source"
@@ -92,10 +92,14 @@ def index():
     if source_connected:
         try:
             sp = Spotify(auth_manager=source_auth)
-            for item in spotify_transfer.get_all_items(sp.current_user_playlists, limit=50):
-                source_playlists.append({'id': item['id'], 'name': item['name']})
-        except:
-            pass
+            for item in spotify_transfer.fetch_playlists(sp):
+                source_playlists.append({
+                    'id': item['id'],
+                    'name': item['name'],
+                    'followed': not spotify_transfer.is_copyable(item, source_info.get('id')),
+                })
+        except Exception as e:
+            print(f"Could not list source playlists: {e}")
 
     return render_template('index.html', 
                          source=source_info if source_connected else None,
@@ -174,8 +178,7 @@ def stream_transfer():
         sp_dest = Spotify(auth_manager=dest_auth)
         
         try:
-            dest_user = sp_dest.me()
-            dest_user_id = dest_user['id']
+            sp_dest.me()
         except Exception as e:
             yield f"data: Error fetching destination user info: {e}\n\n"
             return
@@ -191,7 +194,7 @@ def stream_transfer():
         if not selected_playlists:
             yield "data: No playlists selected for transfer.\n\n"
         else:
-            for msg in spotify_transfer.transfer_playlists(sp_source, sp_dest, dest_user_id, playlist_ids_to_transfer=selected_playlists):
+            for msg in spotify_transfer.transfer_playlists(sp_source, sp_dest, playlist_ids_to_transfer=selected_playlists):
                 yield f"data: {msg}\n\n"
 
         yield "data: DONE\n\n"
@@ -199,6 +202,12 @@ def stream_transfer():
     return Response(stream_with_context(generate()), mimetype='text/event-stream')
 
 if __name__ == '__main__':
-    print("Starting Web App on http://localhost:5000")
     port = int(os.environ.get("PORT", 5000))
-    app.run(host='0.0.0.0', port=port)
+    host = os.environ.get("HOST", "0.0.0.0")
+    url = f"http://127.0.0.1:{port}"
+    print(f"Starting Web App on {url}")
+    if os.environ.get("OPEN_BROWSER") == "1":
+        import threading
+        import webbrowser
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    app.run(host=host, port=port)

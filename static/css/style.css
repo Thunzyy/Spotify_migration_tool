@@ -534,3 +534,11 @@ code {
 .log-line {
   animation: fadeIn 0.2s ease-out forwards;
 }
+
+.pl-tag {
+    margin-left: 8px;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
