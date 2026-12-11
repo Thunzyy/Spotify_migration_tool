@@ -49,7 +49,8 @@ const tokenKey = (role: Role) => `token.${role}`;
 export function getRedirectUri(): string {
   if (Platform.OS === 'web') {
     const origin = window.location.origin.replace('//localhost', '//127.0.0.1');
-    return `${origin}/callback`;
+    const base = (process.env.EXPO_PUBLIC_BASE_URL ?? '').replace(/\/$/, '');
+    return `${origin}${base}/callback`;
   }
   return AuthSession.makeRedirectUri({ scheme: 'spotify-migration', path: 'callback' });
 }

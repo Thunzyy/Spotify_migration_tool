@@ -1,131 +1,78 @@
 # Spotify Migration Tool
 
-Spotify Migration Tool is a user-friendly web application designed to help you move your entire music library (Liked Songs and Playlists) from one Spotify account to another. Built with Python (Flask). Ideal for users switching accounts to cheaper regions or new profiles.
+Copy your whole Spotify library from one account to another: liked songs, playlists, saved albums, podcasts, saved episodes and followed artists. Everything lands in the same order as on the old account.
 
-## Live Demo
+Built with Expo (React Native) and [React Native Reusables](https://reactnativereusables.com) (shadcn/ui for React Native). It runs in the browser on your computer; the same code runs on iOS and Android.
 
-[https://spotify-migration-tool.onrender.com](https://spotify-migration-tool.onrender.com)
+![Choose what to copy](docs/screenshots/ready.png)
 
-## Features
+## What it does
 
-- **Double Authentication**: Handles Source and Destination accounts simultaneously.
-- **Liked Songs Transfer**: Moves all your liked tracks, in the same order as on the source account.
-- **Playlist Transfer**: Recreates your own and collaborative playlists with their tracks in the same order, and follows the playlists you follow from other users.
-- **Same library order**: Playlists are added oldest first, so the destination library (sorted by "Recently added") matches the source.
-- **Smart Handling**:
-  - Uses pagination to fetch all items (not just the first 50).
-  - Batches API requests to respect rate limits.
-  - Separate cache files to keep sessions distinct.
+- **Same order.** Liked songs are added oldest first, so the newest ends up on top like on the source account. Playlist tracks keep their order. Playlists are added oldest first, so "Recently added" matches.
+- **Original dates when Spotify allows it.** Apps in Extended Quota mode keep the date each song was liked. Development Mode apps (the usual case) save songs one by one instead: slower, same order.
+- **Resume.** Pause at any time or close the page: the transfer picks up where it stopped.
+- **No duplicates.** Anything already on the destination account is skipped, so running a transfer twice is safe.
+- **Review first.** A summary shows what will be copied, followed or left out before anything is written.
+- **Report.** At the end you see what was added, what was already there and what failed, with a button to retry the failures.
+- **Two accounts, no mix-up.** Each account shows its name and email, and the app refuses to copy an account onto itself.
+- **No server, no secret.** Spotify login uses PKCE: the app only needs your app's Client ID.
+- French and English.
 
-## Prerequisites
+![Transfer running](docs/screenshots/running-mobile.png)
 
-- Python 3.6+
-- A Spotify Developer App (Client ID and Secret)
-
-## Quick start (double-click)
+## Quick start
 
 1. Download or clone this repository.
 2. Double-click the launcher for your system:
-   - **Windows**: `start-windows.bat`
-   - **macOS**: `start-mac.command` (first time: right-click > Open if macOS blocks it)
-   - **Linux**: `start.sh` (or run `./start.sh` in a terminal)
-3. The browser opens on `http://127.0.0.1:5000`. Keep the launcher window open during the transfer.
+   - **Windows**: `start-windows.bat` (offers to install Node.js with winget if it is missing)
+   - **macOS**: `start-mac.command` (first time: right-click, then Open)
+   - **Linux**: `start.sh`
+3. The browser opens on `http://127.0.0.1:8081`. Keep the launcher window open during the transfer.
 
-The first launch creates a local Python environment (`.venv`) and installs the dependencies. Python 3.9+ is required; on Windows the launcher offers to install it with `winget` if it is missing.
+The first launch installs the dependencies and builds the app, which takes a few minutes. Node.js 20 or newer is required.
 
-## Manual installation
+## Spotify setup (once)
 
-1.  Clone this repository or download the files.
-2.  Install the required dependencies:
+1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app (Web API).
+2. In the app settings, add the Redirect URI `http://127.0.0.1:8081/callback`.
+3. In **User Management**, add the name and Spotify email of **both** accounts. Without this, Spotify answers 403 for the account that is missing.
+4. Paste the app's Client ID into the tool.
 
-    ```bash
-    pip install -r requirements.txt
-    ```
+Spotify requires the owner of a Development Mode app to have Premium, and allows up to 5 users per app.
 
-## Configuration
+## Limits set by Spotify
 
-You must set the following environment variables.
+Since February 2026, Development Mode apps:
 
-1.  Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard/).
+- cannot read the tracks of playlists made by other people. Those playlists are **followed** on the new account instead of copied, and marked "Followed" in the list.
+- cannot set the date a song was liked. The order is still kept by saving songs one by one, oldest first.
 
-2.  Create an app.
+Local files cannot be copied: they only exist on the computer that added them.
 
-    ![Dashboard](docs/dahsboard.png)
-
-3.  Set the **Redirect URI** to:
-
-    - `http://127.0.0.1:5000/callback/source`
-    - `http://127.0.0.1:5000/callback/dest`
-      _(Or your domain if deployed)_
-
-    ![Redirect URIs](docs/redirect_url.png)
-
-4.  Copy your **Client ID** and **Client Secret**.
-
-    ![Credentials](docs/clientID.png)
-
-## Usage
-
-1.  Run the web application:
-
-    ```bash
-    python app.py
-    ```
-
-2.  Open your browser and navigate to `http://localhost:5000`.
-
-3.  **Setup (First Time)**:
-
-    - You will be redirected to a **Setup Page**.
-    - Enter your **Client ID** and **Client Secret**.
-
-      ![App Configuration](docs/configuration.png)
-
-    - Click Save.
-
-4.  **Transfer**:
-
-    - Connect your Source and Destination accounts.
-    - On the Destination account, you need to click on "it's not you" for disconnect the source and connect the destination.
-
-    ![Transfer Destination](docs/Dest.png)
-
-    - Now you are connected to both accounts.
-
-    ![Setup Screen](docs/Setup_completed.png)
-
-    - Select what you want to transfer.
-
-    ![Transfer Process](docs/transfert.png)
-
-    - Start!
-
-    ![Dashboard Connected](docs/transfer_terminal.png)
-
-    - You will know when the transfer is finished.
-
-    ![Transfer finish](docs/transfer_done.png)
-
-## Notes
-
-- The app runs locally on port 5000.
-- Logs are streamed directly to the browser window.
-
-## Notes
-
-- Your tokens are cached in `.cache-source` and `.cache-dest`. Delete these files if you need to reset headers/login.
-- Local files in playlists are skipped.
-
-## How the order is preserved
-
-- **Liked Songs**: songs are saved oldest first with their original "liked" date when Spotify allows it. Apps in Development Mode cannot set dates since the February 2026 API changes, so the tool then saves songs one by one, oldest first: slower, same order.
-- **Playlist tracks**: added in batches that follow the source order exactly.
-- **Playlists in your library**: created or followed oldest first, so the newest ends up on top.
-- **Playlists you do not own**: since February 2026, Spotify only exposes the tracks of playlists you own or collaborate on, so these are followed on the destination account (marked `followed` in the list).
-
-## Tests
+## Development
 
 ```bash
-pip install pytest
-python -m pytest
+npm install
+npm run web      # dev server on http://127.0.0.1:8081
+npm test         # unit tests (vitest)
+npx tsc --noEmit # type check
 ```
+
+Project layout:
+
+| Path | What |
+|---|---|
+| `app/` | Screens (Expo Router): setup, accounts and selection, review, transfer and report, OAuth callback |
+| `components/app/` | App components; `components/ui/` holds the React Native Reusables components |
+| `lib/spotify/` | Web API client (retries, rate limits, token refresh) and PKCE login |
+| `lib/transfer/` | Library readers, transfer plan and the resumable runner, with tests |
+| `scripts/launch.mjs` | Install, build and serve logic used by the launchers |
+
+## Hosting on GitHub Pages (optional)
+
+The `Deploy to GitHub Pages` workflow is manual: run it from the Actions tab after enabling Pages (source: GitHub Actions). Users then add `https://<owner>.github.io/<repo>/callback` as a Redirect URI in their Spotify app.
+
+## Notes
+
+- Spotify can ask the app to slow down. The transfer then waits and says how long.
+- Tokens are kept in the browser's storage for this page only. "Disconnect" removes them.

@@ -78,7 +78,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.on('error', (e) => {
-  if (e.code === 'EADDRINUSE') {
+  if (e.code === 'EADDRINUSE' || e.code === 'EACCES') {
     console.error(`\nPort ${PORT} is used by another program. Close it, then start again.`);
     console.error(`(Spotify redirects to ${URL_}/callback, so the app must use this port.)`);
   } else {
