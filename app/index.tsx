@@ -61,39 +61,7 @@ export default function HomeScreen() {
 
   return (
     <Screen
-      title={choosing && dest.status === 'ready' ? t.homeChoose : t.homeConnect}
-      bottomBar={
-        <View className="flex-row items-center justify-between gap-4">
-          <Text className={cn('flex-1 text-sm', choosing && selectedCount ? 'text-foreground' : 'text-muted-foreground')} numberOfLines={2}>
-            {sameAccount
-              ? t.nextChange
-              : source.error === 'refused' || dest.error === 'refused'
-                ? t.nextFix(source.error === 'refused' ? 'source' : 'dest')
-              : !bothReady
-                ? t.nextConnect(source.status === 'ready' ? 'dest' : 'source')
-                : selectedCount
-                  ? dest.profile
-                    ? t.toEmail(selectedCount, dest.profile.email ?? dest.profile.displayName)
-                    : t.selectedItems(selectedCount)
-                  : stillLoading
-                    ? t.loading
-                    : t.nothingSelected}
-          </Text>
-          <Button
-            size="lg"
-            className="h-12 rounded-full px-8"
-            disabled={!bothReady || !selectedCount || starting}
-            onPress={() => {
-              const plan = app.preparePlan();
-              if (!plan) return;
-              setStarting(true);
-              app.start(plan);
-              router.replace('/transfer');
-            }}>
-            <Text className="text-base font-semibold">{t.start}</Text>
-          </Button>
-        </View>
-      }>
+      title={choosing && dest.status === 'ready' ? t.homeChoose : t.homeConnect}>
       {interrupted ? (
         <Alert icon={CirclePause} className="gap-3">
           <AlertDescription>{t.interrupted(interrupted.done, interrupted.total)}</AlertDescription>
@@ -109,6 +77,39 @@ export default function HomeScreen() {
       ) : null}
 
       <Accounts />
+
+      <View className="items-center gap-4">
+        <Text
+          className={cn('text-center text-sm', bothReady && selectedCount ? 'text-foreground' : 'text-muted-foreground')}
+          numberOfLines={2}>
+          {sameAccount
+            ? t.nextChange
+            : source.error === 'refused' || dest.error === 'refused'
+              ? t.nextFix(source.error === 'refused' ? 'source' : 'dest')
+              : !bothReady
+                ? t.nextConnect(source.status === 'ready' ? 'dest' : 'source')
+                : selectedCount
+                  ? dest.profile
+                    ? t.toEmail(selectedCount, dest.profile.email ?? dest.profile.displayName)
+                    : t.selectedItems(selectedCount)
+                  : stillLoading
+                    ? t.loading
+                    : t.nothingSelected}
+        </Text>
+        <Button
+          size="lg"
+          className="h-12 rounded-full px-10"
+          disabled={!bothReady || !selectedCount || starting}
+          onPress={() => {
+            const plan = app.preparePlan();
+            if (!plan) return;
+            setStarting(true);
+            app.start(plan);
+            router.replace('/transfer');
+          }}>
+          <Text className="text-base font-semibold">{t.start}</Text>
+        </Button>
+      </View>
 
       {choosing ? (
         <View className="gap-6">
