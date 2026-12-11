@@ -1,43 +1,14 @@
 import { List, Panel, Screen } from '@/components/app/screen';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { useApp } from '@/lib/app-state';
+import { TransferAccounts } from '@/components/app/transfer-accounts';
+import { snapshotOf, useApp } from '@/lib/app-state';
 import { fmt, useI18n } from '@/lib/i18n';
 import { previewPlan } from '@/lib/transfer/plan';
-import type { Profile } from '@/lib/transfer/types';
 import { cn } from '@/lib/utils';
 import { Redirect, useRouter } from 'expo-router';
-import { ArrowRight } from 'lucide-react-native';
 import * as React from 'react';
 import { View } from 'react-native';
-
-function Who({ label, profile }: { label: string; profile?: Profile }) {
-  return (
-    <View className="min-w-0 flex-1 gap-2">
-      <Text className="text-sm text-muted-foreground">{label}</Text>
-      <View className="flex-row items-center gap-3">
-        <Avatar alt={profile?.displayName ?? ''} className="size-9">
-          {profile?.imageUrl ? <AvatarImage source={{ uri: profile.imageUrl }} /> : null}
-          <AvatarFallback>
-            <Text className="text-sm font-medium">{profile?.displayName?.[0]?.toUpperCase()}</Text>
-          </AvatarFallback>
-        </Avatar>
-        <View className="min-w-0 flex-1">
-          <Text className="font-medium" numberOfLines={1}>
-            {profile?.displayName}
-          </Text>
-          {profile?.email ? (
-            <Text className="text-sm text-muted-foreground" numberOfLines={1}>
-              {profile.email}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-    </View>
-  );
-}
 
 export default function ReviewScreen() {
   const { t } = useI18n();
@@ -88,11 +59,7 @@ export default function ReviewScreen() {
         </View>
       }>
       <Panel>
-        <List className="flex-row items-end gap-3 p-4 sm:gap-5 sm:p-5">
-          <Who label={t.from} profile={app.accounts.source.profile} />
-          <Icon as={ArrowRight} className="mb-2 size-5 text-muted-foreground" />
-          <Who label={t.to} profile={app.accounts.dest.profile} />
-        </List>
+        <TransferAccounts source={snapshotOf(app.accounts.source.profile)} dest={snapshotOf(app.accounts.dest.profile)} />
 
         <List>
           {rows.map(([label, n, note], i) => (

@@ -440,6 +440,21 @@ function withPlaylist(id: string, n: number) {
   return dest;
 }
 
+describe('activity events', () => {
+  it('reports every added item, by name for the library and by count for playlist tracks', async () => {
+    const entries = Array.from({ length: 150 }, (_, i) => trackEntry(`t${i}`, ''));
+    const src = new FakeSpotify({ 'playlists/big/items': page(entries) });
+    const { events } = await run({
+      snap: snapshot({ albums: [lib('album', 'a1')], playlists: [pl('big')] }),
+      selection: { categories: ['albums', 'playlists'], playlistIds: ['big'] },
+      source: src,
+    });
+    const added = events.filter((e) => e.type === 'item-added');
+    expect(added.filter((e) => e.stepId === 'albums')).toEqual([{ type: 'item-added', stepId: 'albums', count: 1, name: 'a1' }]);
+    expect(added.filter((e) => e.stepId === 'playlist:big').map((e) => (e as { count: number }).count)).toEqual([100, 50]);
+  });
+});
+
 describe('resume', () => {
   it('counts refused tracks when it resumes from the size of the copy', async () => {
     const entries = Array.from({ length: 250 }, (_, i) => trackEntry(`t${i}`, ''));

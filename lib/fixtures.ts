@@ -1,5 +1,5 @@
 // Development only: fixed screen states for screenshots, loaded with ?fixture=<name> on web.
-import type { SavedTransfer, State } from '@/lib/app-state';
+import type { Activity, SavedTransfer, State } from '@/lib/app-state';
 import { buildPlan } from '@/lib/transfer/plan';
 import type { LibraryItem, PlaylistSummary, Profile } from '@/lib/transfer/types';
 import { Platform } from 'react-native';
@@ -64,7 +64,14 @@ function transfer(stage: 'running' | 'report'): SavedTransfer {
       progress[s.id] = { done: s.total, total: s.total, status: 'done', ...(s.kind === 'liked' ? { failed: 2 } : {}) };
     else if (i === 1) progress[s.id] = { done: Math.floor(s.total * 0.6), total: s.total, status: 'running' };
   });
-  const saved: SavedTransfer = { plan, progress, sourceId: source.id, destId: dest.id };
+  const saved: SavedTransfer = {
+    plan,
+    progress,
+    sourceId: source.id,
+    destId: dest.id,
+    sourceProfile: { name: source.displayName, email: source.email },
+    destProfile: { name: dest.displayName, email: dest.email },
+  };
   if (stage === 'report') {
     saved.report = {
       startedAt: '2026-12-11T15:00:00Z',
@@ -98,6 +105,20 @@ function transfer(stage: 'running' | 'report'): SavedTransfer {
   return saved;
 }
 
+/** A few recent activity lines, newest first, for the transfer screens. */
+function activity(): Activity[] {
+  const at = Date.parse('2026-12-11T15:41:20Z');
+  return [
+    { at, kind: 'added', stepId: 'playlist:p7', count: 100 },
+    { at: at - 4_000, kind: 'added', stepId: 'playlist:p7', count: 26 },
+    { at: at - 9_000, kind: 'step-done', stepId: 'liked' },
+    { at: at - 10_000, kind: 'added', stepId: 'liked', name: 'Midnight City, M83' },
+    { at: at - 11_000, kind: 'already', stepId: 'liked', name: 'Breathe, Télépopmusik' },
+    { at: at - 12_000, kind: 'failed', stepId: 'liked', name: 'Intro, The xx' },
+    { at: at - 13_000, kind: 'added', stepId: 'liked', name: 'Teardrop, Massive Attack' },
+  ];
+}
+
 export function fixtureFromUrl(): Partial<State> | undefined {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
   const name = new URLSearchParams(window.location.search).get('fixture');
@@ -123,11 +144,11 @@ export function fixtureFromUrl(): Partial<State> | undefined {
     case 'ready':
       return ready;
     case 'running':
-      return { ...ready, transfer: transfer('running'), run: { phase: 'running' } };
+      return { ...ready, transfer: transfer('running'), activity: activity(), run: { phase: 'running' } };
     case 'paused':
       return { ...ready, transfer: transfer('running'), run: { phase: 'paused' } };
     case 'report':
-      return { ...ready, transfer: transfer('report'), run: { phase: 'finished' } };
+      return { ...ready, transfer: transfer('report'), activity: activity(), run: { phase: 'finished' } };
     default:
       return undefined;
   }

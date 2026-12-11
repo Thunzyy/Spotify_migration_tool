@@ -1,8 +1,9 @@
-import { List, Panel, Screen } from '@/components/app/screen';
+import { List, Panel, Screen, SectionTitle } from '@/components/app/screen';
+import { TransferAccounts } from '@/components/app/transfer-accounts';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Text } from '@/components/ui/text';
-import { useApp, type SavedTransfer } from '@/lib/app-state';
+import { snapshotOf, useApp, type SavedTransfer } from '@/lib/app-state';
 import { fmt, useI18n, type Dict } from '@/lib/i18n';
 import { isRetryable, overallProgress, retryableCount, stepTitle, stepTotal } from '@/lib/transfer-view';
 import type { TransferReport } from '@/lib/transfer/runner';
@@ -98,6 +99,8 @@ function Running({ saved }: { saved: SavedTransfer }) {
         )
       }>
       <Panel>
+        <TransferAccounts {...accountsOf(saved, app)} />
+
         <View className="gap-3">
           <View className="flex-row items-end justify-between gap-4">
             <Text className="text-4xl font-semibold tabular-nums leading-none">{percent} %</Text>
@@ -108,6 +111,8 @@ function Running({ saved }: { saved: SavedTransfer }) {
           </View>
           <Progress value={percent} className="h-2 bg-neutral-800" />
         </View>
+
+        <ActivityList saved={saved} limit={6} />
 
         <List>
           {saved.plan.steps.map((step, i) => {
@@ -175,6 +180,53 @@ function Running({ saved }: { saved: SavedTransfer }) {
         </List>
       </Panel>
     </Screen>
+  );
+}
+
+/** Both accounts of the transfer: as saved when it started, or as connected for older saved transfers. */
+function accountsOf(saved: SavedTransfer, app: ReturnType<typeof useApp>) {
+  return {
+    source: saved.sourceProfile ?? snapshotOf(app.accounts.source.profile),
+    dest: saved.destProfile ?? snapshotOf(app.accounts.dest.profile),
+  };
+}
+
+/** What was just copied, newest first, like a live log. */
+function ActivityList({ saved, limit = 60 }: { saved: SavedTransfer; limit?: number }) {
+  const { t } = useI18n();
+  const app = useApp();
+  if (!app.activity.length) return null;
+  const titles = new Map(saved.plan.steps.map((s) => [s.id, stepTitle(s, t)]));
+  const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return (
+    <View className="gap-2">
+      <SectionTitle>{t.activityTitle}</SectionTitle>
+      <List>
+        {app.activity.slice(0, limit).map((a, i) => {
+          const where = titles.get(a.stepId) ?? '';
+          const title =
+            a.kind === 'step-done' ? where : a.name ?? (a.kind === 'added' && a.count ? t.actTracks(a.count) : where);
+          const what =
+            a.kind === 'added' ? t.actAdded : a.kind === 'already' ? t.actAlready : a.kind === 'failed' ? t.actFailed : t.actStepDone;
+          return (
+            <View key={`${a.at}-${i}`} className={cn('flex-row items-center gap-3 px-4 py-2 sm:px-5', i > 0 && 'border-t border-border')}>
+              <View className="min-w-0 flex-1">
+                <Text className="text-sm" numberOfLines={1}>
+                  {title}
+                </Text>
+                <Text className="text-[13px] text-muted-foreground" numberOfLines={1}>
+                  <Text className={cn('text-[13px]', a.kind === 'failed' ? 'text-destructive' : a.kind === 'added' || a.kind === 'step-done' ? 'text-primary' : 'text-muted-foreground')}>
+                    {what}
+                  </Text>
+                  {a.kind !== 'step-done' && title !== where ? `  ·  ${where}` : ''}
+                </Text>
+              </View>
+              <Text className="text-[13px] tabular-nums text-muted-foreground">{time(a.at)}</Text>
+            </View>
+          );
+        })}
+      </List>
+    </View>
   );
 }
 
@@ -282,6 +334,8 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
         </View>
       }>
       <Panel>
+        <TransferAccounts {...accountsOf(saved, app)} />
+
         <List className="flex-row">
           <Stat label={t.statAdded} value={report.totals.added} tone="good" />
           <View className="w-px bg-border" />
@@ -345,6 +399,8 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
             ];
           })}
         </List>
+
+        <ActivityList saved={saved} />
       </Panel>
     </Screen>
   );

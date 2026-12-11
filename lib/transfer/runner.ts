@@ -32,6 +32,8 @@ export type TransferEvent =
   | { type: 'step-start'; stepId: string; total: number }
   | { type: 'step-progress'; stepId: string; done: number; total: number; current?: string }
   | { type: 'item-skipped'; stepId: string; uri: string; name?: string; reason: 'already-there' | 'local' }
+  /** Items saved on the destination: one named item, or a chunk of playlist tracks. */
+  | { type: 'item-added'; stepId: string; count: number; name?: string }
   | { type: 'item-failed'; stepId: string; uri?: string; name?: string; message: string }
   | { type: 'step-done'; stepId: string }
   | { type: 'notice'; stepId: string; code: 'dated-unavailable' }
@@ -299,6 +301,7 @@ async function runLibraryStep(ctx: Ctx, step: LibraryStep | PlaylistFollowStep, 
       try {
         await dest.put('me/library', { query: { uris: item.uri } });
         sr.added++;
+        ctx.emit({ type: 'item-added', stepId: step.id, count: 1, name: itemLabel(item) });
       } catch (e) {
         if (isFatal(e)) throw e;
         reportFailure(ctx, step.id, sr, failure(item, e));
@@ -339,6 +342,7 @@ async function saveDated(ctx: Ctx, step: LibraryStep, sr: StepReport, saved: Set
         body: { timestamped_ids: batch.map((t) => ({ id: t.id, added_at: t.addedAt })) },
       });
       sr.added += batch.length;
+      for (const t of batch) ctx.emit({ type: 'item-added', stepId: step.id, count: 1, name: itemLabel(t) });
     } catch (e) {
       if (e instanceof SpotifyApiError && DATED_UNSUPPORTED.has(e.status)) {
         entry.mode = 'single';
@@ -402,6 +406,7 @@ async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport)
     try {
       await add(chunk);
       sr.added += chunk.length;
+      ctx.emit({ type: 'item-added', stepId: step.id, count: chunk.length });
       entry.done += chunk.length;
     } catch (e) {
       if (isFatal(e)) throw e;
@@ -411,6 +416,7 @@ async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport)
       if (have !== null && have > before) {
         const landed = Math.min(have - before, chunk.length);
         sr.added += landed;
+        ctx.emit({ type: 'item-added', stepId: step.id, count: landed });
         entry.done += landed;
       } else {
         // Nothing landed: add one by one so a single refused track does not sink the others.
@@ -419,12 +425,14 @@ async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport)
           try {
             await add([uri]);
             sr.added++;
+            ctx.emit({ type: 'item-added', stepId: step.id, count: 1 });
           } catch (err) {
             if (isFatal(err)) throw err;
             // The answer may be lost while the track landed: count it only if it is not there.
             const now = await destCount(dest, destId);
             if (now !== null && now > entry.done - (entry.refused ?? 0)) {
               sr.added++;
+              ctx.emit({ type: 'item-added', stepId: step.id, count: 1 });
             } else {
               reportFailure(ctx, step.id, sr, failure(undefined, err, uri));
               entry.refused = (entry.refused ?? 0) + 1;

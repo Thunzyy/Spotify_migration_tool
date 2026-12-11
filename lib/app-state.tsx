@@ -19,7 +19,7 @@ import {
   isCopyable,
 } from '@/lib/transfer/library';
 import { buildPlan, type Category, type SourceSnapshot, type TransferPlan } from '@/lib/transfer/plan';
-import { runTransfer, type Progress, type TransferReport } from '@/lib/transfer/runner';
+import { runTransfer, type Progress, type TransferEvent, type TransferReport } from '@/lib/transfer/runner';
 import { newReadStats, type LibraryItem, type PlaylistSummary, type Profile, type SkippedItem } from '@/lib/transfer/types';
 import { mergeReports, prepareRetry } from '@/lib/transfer-view';
 import * as React from 'react';
@@ -51,7 +51,42 @@ export type SavedTransfer = {
   earlier?: TransferReport[];
   sourceId: string;
   destId: string;
+  /** Who the transfer is between, kept so the screens show it even if a login later changes. */
+  sourceProfile?: AccountSnapshot;
+  destProfile?: AccountSnapshot;
 };
+
+export type AccountSnapshot = { name: string; email?: string; imageUrl?: string };
+
+/** One line of the live activity list, newest first. */
+export type Activity = {
+  at: number;
+  kind: 'added' | 'already' | 'failed' | 'step-done';
+  stepId: string;
+  name?: string;
+  count?: number;
+};
+
+const ACTIVITY_MAX = 200;
+
+export const snapshotOf = (p?: Profile): AccountSnapshot | undefined =>
+  p ? { name: p.displayName, ...(p.email ? { email: p.email } : {}), ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}) } : undefined;
+
+function activityOf(e: TransferEvent): Activity | null {
+  const at = Date.now();
+  switch (e.type) {
+    case 'item-added':
+      return { at, kind: 'added', stepId: e.stepId, count: e.count, ...(e.name ? { name: e.name } : {}) };
+    case 'item-skipped':
+      return e.reason === 'already-there' ? { at, kind: 'already', stepId: e.stepId, ...(e.name ? { name: e.name } : {}) } : null;
+    case 'item-failed':
+      return { at, kind: 'failed', stepId: e.stepId, ...(e.name ? { name: e.name } : {}) };
+    case 'step-done':
+      return { at, kind: 'step-done', stepId: e.stepId };
+    default:
+      return null;
+  }
+}
 
 export type RunError = 'accounts' | 'network' | 'expired' | 'limit';
 export type RunState = {
@@ -72,6 +107,7 @@ export type State = {
   categories: Category[];
   playlistIds: string[] | null;
   transfer: SavedTransfer | null;
+  activity: Activity[];
   run: RunState;
 };
 
@@ -131,6 +167,7 @@ export function AppProvider({
     categories: ALL_CATEGORIES,
     playlistIds: null,
     transfer: null,
+    activity: [],
     run: { phase: 'idle' },
     ...initial,
   }));
@@ -295,6 +332,8 @@ export function AppProvider({
       const live = () => runRef.current === run;
       let latest = saved;
       let lastRender = 0;
+      /** Activity lines not drawn yet: they join the state with the next progress render. */
+      const pending: Activity[] = [];
       const flush = () => {
         if (run.timer) clearTimeout(run.timer);
         run.timer = null;
@@ -322,17 +361,24 @@ export function AppProvider({
             else run.timer ??= setTimeout(flush, 1000);
           },
           onEvent: (e) => {
-            if (e.type !== 'step-progress' || !live() || controller.signal.aborted) return;
+            if (!live() || controller.signal.aborted) return;
+            const line = activityOf(e);
+            if (line) pending.unshift(line);
+            if (e.type !== 'step-progress') return;
             const now = Date.now();
             if (now - lastRender < 200 && e.done < e.total) return;
             lastRender = now;
+            const lines = pending.splice(0);
             patch((s) => ({
               transfer: latest,
+              activity: lines.length ? [...lines, ...s.activity].slice(0, ACTIVITY_MAX) : s.activity,
               run: { phase: 'running', current: e.current },
             }));
           },
         });
         if (!live()) return;
+        const rest = pending.splice(0);
+        if (rest.length) patch((s) => ({ activity: [...rest, ...s.activity].slice(0, ACTIVITY_MAX) }));
         if (report.stopped) {
           latest = { ...latest, earlier: [...(latest.earlier ?? []), report] };
           flush();
@@ -425,7 +471,10 @@ export function AppProvider({
         progress: {},
         sourceId: state.accounts.source.profile?.id ?? '',
         destId: state.accounts.dest.profile?.id ?? '',
+        sourceProfile: snapshotOf(state.accounts.source.profile),
+        destProfile: snapshotOf(state.accounts.dest.profile),
       };
+      patch({ activity: [] });
       if (fixed) return persistTransfer(saved);
       execute(() => {
         persistTransfer(saved);
@@ -457,7 +506,7 @@ export function AppProvider({
         run.controller.abort();
       }
       persistTransfer(null);
-      patch({ run: { phase: 'idle' } });
+      patch({ run: { phase: 'idle' }, activity: [] });
     },
   };
 
