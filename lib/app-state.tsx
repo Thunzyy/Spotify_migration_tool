@@ -264,7 +264,13 @@ export function AppProvider({
       } catch {
         // stopRun only awaits settled runs; nothing to recover
       }
-      const saved = getSaved();
+      let saved: SavedTransfer | null = null;
+      try {
+        saved = getSaved();
+      } catch (e) {
+        startingRef.current = false;
+        throw e;
+      }
       if (!saved) {
         startingRef.current = false;
         return;
@@ -304,8 +310,11 @@ export function AppProvider({
           signal: controller.signal,
           onProgress: (progress) => {
             // A playlist just created must be saved at once, or a reload would create it again.
+            // Same for a refused track: the resume position depends on it.
             const created = Object.entries(progress).some(
-              ([id, p]) => p.destPlaylistId && p.destPlaylistId !== latest.progress[id]?.destPlaylistId
+              ([id, p]) =>
+                (p.destPlaylistId && p.destPlaylistId !== latest.progress[id]?.destPlaylistId) ||
+                (p.refused ?? 0) !== (latest.progress[id]?.refused ?? 0)
             );
             latest = { ...latest, progress };
             if (created) flush();

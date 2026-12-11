@@ -407,8 +407,14 @@ async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport)
             sr.added++;
           } catch (err) {
             if (isFatal(err)) throw err;
-            reportFailure(ctx, step.id, sr, failure(undefined, messageOf(err), uri));
-            entry.refused = (entry.refused ?? 0) + 1;
+            // The answer may be lost while the track landed: count it only if it is not there.
+            const now = await destCount(dest, destId);
+            if (now !== null && now > entry.done - (entry.refused ?? 0)) {
+              sr.added++;
+            } else {
+              reportFailure(ctx, step.id, sr, failure(undefined, messageOf(err), uri));
+              entry.refused = (entry.refused ?? 0) + 1;
+            }
           }
           entry.done++;
           stepProgress(ctx, step.id, pl.name);

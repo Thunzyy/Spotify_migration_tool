@@ -369,6 +369,30 @@ describe('playlists', () => {
     expect(report.steps[0].added).toBe(249);
   });
 
+  it('counts a single add that landed despite an error answer as added', async () => {
+    const entries = Array.from({ length: 250 }, (_, i) => trackEntry(`t${i}`, ''));
+    const src = new FakeSpotify({ 'playlists/big/items': page(entries) });
+    const dest = new FakeSpotify();
+    dest.failAddUris.set('spotify:track:t2', 400);
+    let singles = 0;
+    dest.beforeWrite = (c) => {
+      // The single add of t3 lands but its answer is a 502.
+      if (c.path.endsWith('/items') && c.body.uris.length === 1 && ++singles === 4) dest.nextAddAppliedThenFails = 502;
+    };
+    const { report } = await run({
+      snap: snapshot({ playlists: [pl('big')] }),
+      selection: { categories: ['playlists'], playlistIds: ['big'] },
+      source: src,
+      dest,
+    });
+    const uris = dest.playlists[0].uris;
+    expect(new Set(uris).size).toBe(uris.length);
+    expect(uris).toHaveLength(249);
+    expect(uris).toContain('spotify:track:t100');
+    expect(report.steps[0].added).toBe(249);
+    expect(report.steps[0].failed.map((f) => f.uri)).toEqual(['spotify:track:t2']);
+  });
+
   it('isolates one refused track instead of losing its whole chunk', async () => {
     const entries = Array.from({ length: 5 }, (_, i) => trackEntry(`t${i}`, ''));
     const src = new FakeSpotify({ 'playlists/p/items': page(entries) });
