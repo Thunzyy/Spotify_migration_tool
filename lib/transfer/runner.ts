@@ -1,0 +1,372 @@
+import { SpotifyApiError, type SpotifyClient } from '@/lib/spotify/client';
+import { fetchPlaylistUris } from './library';
+import type { LibraryStep, PlanStep, PlaylistCopyStep, PlaylistFollowStep, StepKind, StepLabel, TransferPlan } from './plan';
+import { newReadStats, type LibraryItem } from './types';
+
+export const DATED_BATCH = 50;
+export const CONTAINS_BATCH = 40;
+export const PLAYLIST_ADD_BATCH = 100;
+
+/** Status codes meaning "this app may not use dated saves": fall back to one by one. */
+export const DATED_UNSUPPORTED = new Set([400, 403, 404, 405, 410]);
+
+export type StepStatus = 'pending' | 'running' | 'done' | 'failed';
+
+export interface StepProgress {
+  done: number;
+  total: number;
+  destPlaylistId?: string;
+  status: StepStatus;
+  mode?: 'dated' | 'single';
+}
+
+export type Progress = Record<string /* stepId */, StepProgress>;
+
+export type TransferEvent =
+  | { type: 'step-start'; stepId: string; total: number }
+  | { type: 'step-progress'; stepId: string; done: number; total: number; current?: string }
+  | { type: 'item-skipped'; stepId: string; uri: string; name?: string; reason: 'already-there' | 'local' }
+  | { type: 'item-failed'; stepId: string; uri?: string; name?: string; message: string }
+  | { type: 'step-done'; stepId: string }
+  | { type: 'notice'; stepId: string; code: 'dated-unavailable' }
+  | { type: 'finished'; report: TransferReport }
+  | { type: 'stopped' };
+
+export interface FailedItem {
+  uri?: string;
+  name?: string;
+  message: string;
+}
+
+export interface StepReport {
+  stepId: string;
+  kind: StepKind;
+  label: StepLabel;
+  /** Status at the end of this run ('running' means stopped in the middle of the step). */
+  status: StepStatus;
+  added: number;
+  alreadyThere: number;
+  skippedLocal: number;
+  failed: FailedItem[];
+  destPlaylistId?: string;
+}
+
+export interface TransferReport {
+  startedAt: string;
+  finishedAt: string;
+  stopped: boolean;
+  steps: StepReport[];
+  totals: { added: number; alreadyThere: number; skippedLocal: number; failed: number };
+}
+
+export interface RunTransferArgs {
+  plan: TransferPlan;
+  source: SpotifyClient;
+  dest: SpotifyClient;
+  /** Progress from a previous interrupted run, or `{}` for a fresh run. Never mutated. */
+  progress: Progress;
+  onEvent: (e: TransferEvent) => void;
+  /** Called with a fresh copy after every change: persist it to resume later. */
+  onProgress: (p: Progress) => void;
+  signal?: AbortSignal;
+  now?: () => Date;
+}
+
+class Stopped extends Error {}
+
+/** Errors that make the rest of a step pointless (network down, auth lost, rate limit exhausted). */
+function isFatal(e: unknown): boolean {
+  return !(e instanceof SpotifyApiError) || e.status === 401 || e.status === 429;
+}
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const cloneProgress = (p: Progress): Progress =>
+  Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { ...v }]));
+
+interface Ctx {
+  args: RunTransferArgs;
+  progress: Progress;
+  persist: () => void;
+  emit: (e: TransferEvent) => void;
+  checkAbort: () => void;
+}
+
+export async function runTransfer(args: RunTransferArgs): Promise<TransferReport> {
+  const now = args.now ?? (() => new Date());
+  const progress = cloneProgress(args.progress);
+  const report: TransferReport = {
+    startedAt: now().toISOString(),
+    finishedAt: '',
+    stopped: false,
+    steps: [],
+    totals: { added: 0, alreadyThere: 0, skippedLocal: 0, failed: 0 },
+  };
+
+  const ctx: Ctx = {
+    args,
+    progress,
+    persist: () => args.onProgress(cloneProgress(progress)),
+    emit: args.onEvent,
+    checkAbort: () => {
+      if (args.signal?.aborted) throw new Stopped();
+    },
+  };
+
+  for (const step of args.plan.steps) {
+    if (!progress[step.id]) progress[step.id] = { done: 0, total: step.total, status: 'pending' };
+    report.steps.push({
+      stepId: step.id,
+      kind: step.kind,
+      label: { ...step.label },
+      status: progress[step.id].status,
+      added: 0,
+      alreadyThere: 0,
+      skippedLocal: 0,
+      failed: [],
+    });
+  }
+  ctx.persist();
+
+  const finish = () => {
+    report.finishedAt = now().toISOString();
+    for (const sr of report.steps) {
+      const entry = progress[sr.stepId];
+      sr.status = entry.status;
+      if (entry.destPlaylistId) sr.destPlaylistId = entry.destPlaylistId;
+      report.totals.added += sr.added;
+      report.totals.alreadyThere += sr.alreadyThere;
+      report.totals.skippedLocal += sr.skippedLocal;
+      report.totals.failed += sr.failed.length;
+    }
+    return report;
+  };
+
+  try {
+    for (const [index, step] of args.plan.steps.entries()) {
+      const entry = progress[step.id];
+      if (entry.status === 'done') continue;
+      const sr = report.steps[index];
+      ctx.checkAbort();
+      try {
+        if (step.kind === 'playlist-copy') await runPlaylistCopy(ctx, step, sr);
+        else await runLibraryStep(ctx, step, sr);
+        entry.status = 'done';
+        ctx.persist();
+        ctx.emit({ type: 'step-done', stepId: step.id });
+      } catch (e) {
+        if (e instanceof Stopped) throw e;
+        entry.status = 'failed';
+        ctx.persist();
+        const message = messageOf(e);
+        sr.failed.push({ message });
+        ctx.emit({ type: 'item-failed', stepId: step.id, message });
+      }
+    }
+  } catch (e) {
+    if (!(e instanceof Stopped)) throw e;
+    report.stopped = true;
+    ctx.persist();
+    finish();
+    ctx.emit({ type: 'stopped' });
+    return report;
+  }
+
+  finish();
+  ctx.emit({ type: 'finished', report });
+  return report;
+}
+
+function startStep(ctx: Ctx, step: PlanStep, total: number) {
+  const entry = ctx.progress[step.id];
+  entry.status = 'running';
+  entry.total = total;
+  ctx.persist();
+  ctx.emit({ type: 'step-start', stepId: step.id, total });
+}
+
+function stepProgress(ctx: Ctx, stepId: string, current?: string) {
+  const entry = ctx.progress[stepId];
+  ctx.persist();
+  const e: TransferEvent = { type: 'step-progress', stepId, done: entry.done, total: entry.total };
+  if (current !== undefined) e.current = current;
+  ctx.emit(e);
+}
+
+/** URIs among `uris` that the destination already has, checked 40 at a time. */
+async function alreadySaved(dest: SpotifyClient, uris: string[]): Promise<Set<string>> {
+  const unique = [...new Set(uris)];
+  const saved = new Set<string>();
+  for (let i = 0; i < unique.length; i += CONTAINS_BATCH) {
+    const chunk = unique.slice(i, i + CONTAINS_BATCH);
+    try {
+      const flags = await dest.get<boolean[]>('me/library/contains', { uris: chunk.join(',') });
+      chunk.forEach((uri, k) => {
+        if (Array.isArray(flags) && flags[k] === true) saved.add(uri);
+      });
+    } catch (e) {
+      // A failed check is not worth losing the transfer for: save them anyway.
+      if (isFatal(e)) throw e;
+    }
+  }
+  return saved;
+}
+
+function failure(item: LibraryItem | undefined, message: string, uri?: string): FailedItem {
+  const f: FailedItem = { message };
+  const u = item?.uri ?? uri;
+  if (u) f.uri = u;
+  if (item?.name) f.name = item.name;
+  return f;
+}
+
+function reportFailure(ctx: Ctx, stepId: string, sr: StepReport, f: FailedItem) {
+  sr.failed.push(f);
+  ctx.emit({ type: 'item-failed', stepId, ...f });
+}
+
+function reportSkipped(ctx: Ctx, stepId: string, sr: StepReport, item: LibraryItem) {
+  sr.alreadyThere++;
+  const e: TransferEvent = { type: 'item-skipped', stepId, uri: item.uri, reason: 'already-there' };
+  if (item.name) e.name = item.name;
+  ctx.emit(e);
+}
+
+async function runLibraryStep(ctx: Ctx, step: LibraryStep | PlaylistFollowStep, sr: StepReport) {
+  const { dest } = ctx.args;
+  const entry = ctx.progress[step.id];
+  const items = step.items;
+  const fresh = entry.done === 0 && entry.status === 'pending';
+
+  if (step.kind === 'liked' && entry.mode === undefined) {
+    entry.mode = items.every((i) => i.addedAt) ? 'dated' : 'single';
+  }
+  startStep(ctx, step, items.length);
+
+  if (fresh && step.kind === 'liked' && step.skippedLocal) {
+    for (const local of step.skippedLocal) {
+      sr.skippedLocal++;
+      ctx.emit({ type: 'item-skipped', stepId: step.id, uri: local.uri, name: local.name, reason: 'local' });
+    }
+  }
+
+  ctx.checkAbort();
+  const saved = await alreadySaved(
+    dest,
+    items.slice(entry.done).map((i) => i.uri),
+  );
+
+  if (entry.mode === 'dated') await saveDated(ctx, step as LibraryStep, sr, saved);
+
+  // One by one, oldest first: each save lands on top, so the order is kept.
+  while (entry.done < items.length) {
+    const item = items[entry.done];
+    if (saved.has(item.uri)) {
+      reportSkipped(ctx, step.id, sr, item);
+    } else {
+      ctx.checkAbort();
+      try {
+        await dest.put('me/library', { query: { uris: item.uri } });
+        sr.added++;
+      } catch (e) {
+        if (isFatal(e)) throw e;
+        reportFailure(ctx, step.id, sr, failure(item, messageOf(e)));
+      }
+    }
+    entry.done++;
+    stepProgress(ctx, step.id, item.name);
+  }
+}
+
+/** Liked songs with their original dates, 50 per request. Switches the step to 'single' if refused. */
+async function saveDated(ctx: Ctx, step: LibraryStep, sr: StepReport, saved: Set<string>) {
+  const { dest } = ctx.args;
+  const entry = ctx.progress[step.id];
+  const items = step.items;
+
+  while (entry.done < items.length) {
+    // Leading items already on the destination are skipped right away.
+    while (entry.done < items.length && saved.has(items[entry.done].uri)) {
+      const item = items[entry.done];
+      reportSkipped(ctx, step.id, sr, item);
+      entry.done++;
+      stepProgress(ctx, step.id, item.name);
+    }
+    if (entry.done >= items.length) break;
+
+    const batch: LibraryItem[] = [];
+    const inBetween: LibraryItem[] = [];
+    let end = entry.done;
+    while (end < items.length && batch.length < DATED_BATCH) {
+      const item = items[end++];
+      (saved.has(item.uri) ? inBetween : batch).push(item);
+    }
+
+    ctx.checkAbort();
+    try {
+      await dest.put('me/tracks', {
+        body: { timestamped_ids: batch.map((t) => ({ id: t.id, added_at: t.addedAt })) },
+      });
+      sr.added += batch.length;
+    } catch (e) {
+      if (e instanceof SpotifyApiError && DATED_UNSUPPORTED.has(e.status)) {
+        entry.mode = 'single';
+        ctx.persist();
+        ctx.emit({ type: 'notice', stepId: step.id, code: 'dated-unavailable' });
+        return;
+      }
+      if (isFatal(e)) throw e;
+      const message = messageOf(e);
+      for (const item of batch) reportFailure(ctx, step.id, sr, failure(item, message));
+    }
+    for (const item of inBetween) reportSkipped(ctx, step.id, sr, item);
+    entry.done = end;
+    stepProgress(ctx, step.id, items[end - 1].name);
+  }
+}
+
+async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport) {
+  const { source, dest } = ctx.args;
+  const entry = ctx.progress[step.id];
+  const pl = step.playlist;
+  const fresh = entry.done === 0 && !entry.destPlaylistId;
+
+  startStep(ctx, step, entry.status === 'pending' ? step.total : entry.total);
+
+  const stats = newReadStats();
+  const uris = await fetchPlaylistUris(source, pl.id, stats);
+  sr.skippedLocal = stats.skippedLocal;
+  if (fresh) {
+    for (const local of stats.localItems) {
+      ctx.emit({ type: 'item-skipped', stepId: step.id, uri: local.uri, name: local.name, reason: 'local' });
+    }
+  }
+  entry.total = uris.length;
+  if (entry.done > uris.length) entry.done = uris.length;
+  stepProgress(ctx, step.id, pl.name);
+
+  if (!entry.destPlaylistId) {
+    ctx.checkAbort();
+    const body: { name: string; public: boolean; description?: string } = { name: pl.name, public: pl.public };
+    if (pl.description) body.description = pl.description;
+    const created = await dest.post<{ id: string }>('me/playlists', { body });
+    entry.destPlaylistId = created.id;
+    ctx.persist();
+  }
+  const destId = entry.destPlaylistId;
+
+  while (entry.done < uris.length) {
+    const chunk = uris.slice(entry.done, entry.done + PLAYLIST_ADD_BATCH);
+    ctx.checkAbort();
+    try {
+      await dest.post(`playlists/${encodeURIComponent(destId)}/items`, { body: { uris: chunk } });
+      sr.added += chunk.length;
+    } catch (e) {
+      if (isFatal(e)) throw e;
+      const message = messageOf(e);
+      for (const uri of chunk) reportFailure(ctx, step.id, sr, failure(undefined, message, uri));
+    }
+    entry.done += chunk.length;
+    stepProgress(ctx, step.id, pl.name);
+  }
+}

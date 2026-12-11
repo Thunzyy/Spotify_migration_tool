@@ -1,0 +1,127 @@
+// Development only: fixed screen states for screenshots, loaded with ?fixture=<name> on web.
+import type { SavedTransfer, State } from '@/lib/app-state';
+import { buildPlan } from '@/lib/transfer/plan';
+import type { LibraryItem, PlaylistSummary, Profile } from '@/lib/transfer/types';
+import { Platform } from 'react-native';
+
+const source: Profile = { id: 'lucas_main', displayName: 'Lucas', email: 'lucas.music@example.com' };
+const dest: Profile = { id: 'lucas_new', displayName: 'Lucas', email: 'lucas.new@example.com' };
+
+function items(prefix: string, n: number, names: string[]): LibraryItem[] {
+  return Array.from({ length: n }, (_, i) => ({
+    uri: `spotify:${prefix}:${prefix}${i}`,
+    id: `${prefix}${i}`,
+    name: names[i % names.length]!,
+    addedAt: new Date(Date.UTC(2024, 0, 1) - i * 3_600_000).toISOString(),
+  }));
+}
+
+const playlist = (id: string, name: string, trackCount: number, ownerId = source.id): PlaylistSummary => ({
+  id,
+  uri: `spotify:playlist:${id}`,
+  name,
+  description: '',
+  public: false,
+  collaborative: false,
+  ownerId,
+  trackCount,
+});
+
+const library = {
+  liked: items('track', 2847, ['Midnight City', 'Teardrop', 'Nightcall', 'Breathe', 'Intro']),
+  likedLocal: [{ uri: 'spotify:local:a' }, { uri: 'spotify:local:b' }, { uri: 'spotify:local:c' }],
+  playlists: [
+    playlist('p1', 'Road trip 2024', 184),
+    playlist('p2', 'Focus', 92),
+    playlist('p3', 'Discover Weekly', 30, 'spotify'),
+    playlist('p4', 'Sunday morning', 57),
+    playlist('p5', 'Running 170 bpm', 143),
+    playlist('p6', 'Lofi Beats', 450, 'spotify'),
+    playlist('p7', 'Soirée appart', 211),
+  ],
+  albums: items('album', 132, ['Random Access Memories', 'In Rainbows']),
+  shows: items('show', 9, ['Le Code a changé']),
+  episodes: items('episode', 14, ['Episode']),
+  artists: items('artist', 76, ['Justice', 'Air']),
+  failed: [],
+};
+
+const ready = {
+  ready: true,
+  clientId: 'c5ae20c4c2f54aee810378dcf8c3256x',
+  accounts: { source: { status: 'ready' as const, profile: source }, dest: { status: 'ready' as const, profile: dest } },
+  library,
+};
+
+function transfer(stage: 'running' | 'report'): SavedTransfer {
+  const plan = buildPlan(
+    { profile: source, ...library },
+    { categories: ['liked', 'playlists', 'albums', 'shows', 'episodes', 'artists'], playlistIds: ['p1', 'p2', 'p3', 'p4'] }
+  );
+  const progress: SavedTransfer['progress'] = {};
+  plan.steps.forEach((s, i) => {
+    if (stage === 'report' || i === 0) progress[s.id] = { done: s.total, total: s.total, status: 'done' };
+    else if (i === 1) progress[s.id] = { done: Math.floor(s.total * 0.6), total: s.total, status: 'running' };
+  });
+  const saved: SavedTransfer = { plan, progress, sourceId: source.id, destId: dest.id };
+  if (stage === 'report') {
+    saved.report = {
+      startedAt: '2026-12-11T15:00:00Z',
+      finishedAt: '2026-12-11T15:42:00Z',
+      stopped: false,
+      steps: plan.steps.map((s) => ({
+        stepId: s.id,
+        kind: s.kind,
+        label: s.label,
+        status: 'done' as const,
+        added: s.kind === 'liked' ? s.total - 41 : s.total,
+        alreadyThere: s.kind === 'liked' ? 39 : 0,
+        skippedLocal: 0,
+        failed:
+          s.kind === 'liked'
+            ? [
+                { name: 'Nightcall', message: 'Track unavailable in this country' },
+                { name: 'Intro', message: 'Track unavailable in this country' },
+              ]
+            : [],
+      })),
+      totals: { added: 3120, alreadyThere: 39, skippedLocal: 3, failed: 2 },
+    };
+  }
+  return saved;
+}
+
+export function fixtureFromUrl(): Partial<State> | undefined {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+  const name = new URLSearchParams(window.location.search).get('fixture');
+  switch (name) {
+    case 'setup':
+      return { ready: true, clientId: null };
+    case 'empty':
+      return { ready: true, clientId: ready.clientId };
+    case 'loading':
+      return {
+        ...ready,
+        accounts: { source: { status: 'ready', profile: source }, dest: { status: 'empty' } },
+        library: { playlists: library.playlists, failed: [] },
+      };
+    case 'refused':
+      return {
+        ready: true,
+        clientId: ready.clientId,
+        accounts: { source: { status: 'error', error: 'refused' }, dest: { status: 'ready', profile: dest } },
+      };
+    case 'same':
+      return { ...ready, accounts: { source: ready.accounts.source, dest: { status: 'ready', profile: source } } };
+    case 'ready':
+      return ready;
+    case 'running':
+      return { ...ready, transfer: transfer('running'), run: { phase: 'running', current: 'Teardrop' } };
+    case 'paused':
+      return { ...ready, transfer: transfer('running'), run: { phase: 'paused' } };
+    case 'report':
+      return { ...ready, transfer: transfer('report'), run: { phase: 'finished' } };
+    default:
+      return undefined;
+  }
+}
