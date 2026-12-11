@@ -11,8 +11,8 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev_secret_key_fixed_12345")
 app.config['SESSION_COOKIE_NAME'] = 'SpotifyTransferSession'
 
-SCOPE_SOURCE = "user-library-read playlist-read-private playlist-read-collaborative user-read-private"
-SCOPE_DEST = "user-library-modify playlist-modify-private playlist-modify-public user-read-private"
+SCOPE_SOURCE = "user-library-read playlist-read-private playlist-read-collaborative user-read-private user-read-email"
+SCOPE_DEST = "user-library-modify playlist-modify-private playlist-modify-public user-read-private user-read-email"
 
 CACHE_SOURCE = ".cache-source"
 CACHE_DEST = ".cache-dest"

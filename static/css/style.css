@@ -549,3 +549,10 @@ code {
     line-height: 1.4;
     color: #ff8080;
 }
+
+.user-email {
+    margin-top: -4px;
+    margin-bottom: 10px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
