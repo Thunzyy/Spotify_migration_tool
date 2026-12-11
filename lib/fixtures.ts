@@ -11,8 +11,8 @@ const tile = (a: string, b: string) =>
   (`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${a}"/><circle cx="46" cy="46" r="30" fill="${b}"/></svg>`);
 
 // Spotify no longer returns the email: the ID tells the accounts apart.
-const source: Profile = { id: '31k7xq2mfa5oz3nbpcg6', displayName: 'Lucas', imageUrl: tile('#1f6f4a', '#2fbf71') };
-const dest: Profile = { id: '31dv4h7wqk2pm9zr0tla', displayName: 'Lucas' };
+const source: Profile = { id: '31k7xq2mfa5oz3nbpcg6tw4qy', displayName: 'Lucas', imageUrl: tile('#1f6f4a', '#2fbf71') };
+const dest: Profile = { id: '31dv4h7wqk2pm9zr0tlaq8vbx', displayName: 'Lucas' };
 
 function items(prefix: string, n: number, names: string[]): LibraryItem[] {
   return Array.from({ length: n }, (_, i) => ({

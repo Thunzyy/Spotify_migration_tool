@@ -25,7 +25,7 @@ function Who({ label, account }: { label: string; account?: AccountSnapshot }) {
             {account?.name}
           </Text>
           {account?.email || account?.id ? (
-            <Text className="text-sm text-muted-foreground" numberOfLines={1}>
+            <Text className="break-all text-sm text-muted-foreground" selectable>
               {account.email ?? t.spotifyId(account.id!)}
             </Text>
           ) : null}

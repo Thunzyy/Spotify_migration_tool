@@ -4,6 +4,7 @@ import { Cover } from '@/components/app/cover';
 import { Count, SelectRow, Tag } from '@/components/app/select-row';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { isCopyable, useApp, type LibraryKey } from '@/lib/app-state';
@@ -12,11 +13,21 @@ import { overallProgress } from '@/lib/transfer-view';
 import { previewPlan, type Category } from '@/lib/transfer/plan';
 import { cn } from '@/lib/utils';
 import { Redirect, useRouter } from 'expo-router';
-import { CirclePause } from 'lucide-react-native';
+import { Bookmark, CirclePause, Disc3, Heart, ListMusic, MicVocal, Podcast, type LucideIcon } from 'lucide-react-native';
 import * as React from 'react';
 import { View } from 'react-native';
 
 const CATEGORIES: Category[] = ['liked', 'playlists', 'albums', 'shows', 'episodes', 'artists'];
+
+/** The glyph Spotify itself uses for each part of a library. */
+const CATEGORY_ICONS: Record<Category, LucideIcon> = {
+  liked: Heart,
+  playlists: ListMusic,
+  albums: Disc3,
+  shows: Podcast,
+  episodes: Bookmark,
+  artists: MicVocal,
+};
 
 export default function HomeScreen() {
   const { t } = useI18n();
@@ -121,6 +132,12 @@ export default function HomeScreen() {
                   first={i === 0}
                   checked={app.categories.includes(c)}
                   label={t[c]}
+                  leading={
+                    <Icon
+                      as={CATEGORY_ICONS[c]}
+                      className={cn('size-5', app.categories.includes(c) ? 'text-foreground' : 'text-muted-foreground/60')}
+                    />
+                  }
                   aside={
                     c === 'playlists' && playlists?.length ? (
                       <Text className="text-sm text-muted-foreground" numberOfLines={1}>

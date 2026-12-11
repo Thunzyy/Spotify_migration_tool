@@ -101,7 +101,7 @@ function AccountCard({
             <Text className="text-xl font-semibold" numberOfLines={1}>
               {account.profile!.displayName}
             </Text>
-            <Text className="text-sm text-muted-foreground" numberOfLines={1} selectable>
+            <Text className="break-all text-center text-sm text-muted-foreground" selectable>
               {account.profile!.email ?? t.spotifyId(account.profile!.id)}
             </Text>
           </View>
