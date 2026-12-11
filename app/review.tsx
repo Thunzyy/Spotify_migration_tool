@@ -49,21 +49,17 @@ export default function ReviewScreen() {
   if (!plan || plan.steps.length === 0) return <Redirect href="/" />;
 
   const p = previewPlan(plan);
-  const rows: [string, number][] = (
+  const rows = (
     [
-      [t.liked, p.liked.toAdd],
+      [t.liked, p.liked.toAdd, p.liked.skippedLocal ? t.reviewLocal(p.liked.skippedLocal) : undefined],
       [t.playlistTracks(p.playlists.toCopy), p.playlists.tracksToCopy],
-      [t.followedPlaylists, p.playlists.toFollow],
+      [t.followedPlaylists, p.playlists.toFollow, t.reviewFollowedNote(p.playlists.toFollow)],
       [t.albums, p.albums.toAdd],
       [t.shows, p.shows.toAdd],
       [t.episodes, p.episodes.toAdd],
       [t.artists, p.artists.toAdd],
-    ] as [string, number][]
+    ] as [string, number, string?][]
   ).filter(([, n]) => n > 0);
-  const notes = [
-    p.playlists.toFollow ? t.reviewFollowedNote(p.playlists.toFollow) : null,
-    p.liked.skippedLocal ? t.reviewLocal(p.liked.skippedLocal) : null,
-  ].filter(Boolean) as string[];
 
   return (
     <Screen
@@ -84,16 +80,19 @@ export default function ReviewScreen() {
         </View>
       }>
       <Panel>
-        <View className="flex-row items-end gap-3 sm:gap-5">
+        <List className="flex-row items-end gap-3 p-4 sm:gap-5 sm:p-5">
           <Who label={t.from} profile={app.accounts.source.profile} />
           <Icon as={ArrowRight} className="mb-2 size-5 text-muted-foreground" />
           <Who label={t.to} profile={app.accounts.dest.profile} />
-        </View>
+        </List>
 
         <List>
-          {rows.map(([label, n], i) => (
-            <View key={label} className={cn('min-h-12 flex-row items-center px-4 py-2.5 sm:px-5', i > 0 && 'border-t border-border')}>
-              <Text className="flex-1 text-[15px]">{label}</Text>
+          {rows.map(([label, n, note], i) => (
+            <View key={label} className={cn('min-h-12 flex-row items-center gap-4 px-4 py-2.5 sm:px-5', i > 0 && 'border-t border-border')}>
+              <View className="flex-1 gap-0.5">
+                <Text className="text-[15px]">{label}</Text>
+                {note ? <Text className="text-sm text-muted-foreground">{note}</Text> : null}
+              </View>
               <Text className="text-[15px] tabular-nums text-muted-foreground">{fmt(n)}</Text>
             </View>
           ))}
@@ -102,16 +101,6 @@ export default function ReviewScreen() {
             <Text className="text-base font-semibold tabular-nums">{fmt(p.totalItems)}</Text>
           </View>
         </List>
-
-        {notes.length ? (
-          <View className="gap-1.5">
-            {notes.map((n) => (
-              <Text key={n} className="text-sm text-muted-foreground">
-                {n}
-              </Text>
-            ))}
-          </View>
-        ) : null}
       </Panel>
     </Screen>
   );

@@ -77,7 +77,7 @@ export function Panel({ children, className }: { children: React.ReactNode; clas
 
 export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <View className="min-h-10 flex-row items-center justify-between">
+    <View className="min-h-10 flex-row items-center justify-between pl-4 sm:pl-5">
       <Text className="text-sm font-medium text-muted-foreground">{children}</Text>
       {right}
     </View>

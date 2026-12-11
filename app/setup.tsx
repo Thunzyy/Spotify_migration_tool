@@ -67,8 +67,8 @@ export default function SetupScreen() {
         </Step>
 
         <Step title={t.setupRedirect}>
-          <View className="h-10 flex-row items-center gap-2 rounded-md border border-input bg-input/30 pl-3 pr-1">
-            <Text className="flex-1 text-sm" selectable numberOfLines={1}>
+          <View className="h-10 flex-row items-center gap-2 rounded-md bg-secondary/60 pl-3 pr-1">
+            <Text className="flex-1 text-sm text-muted-foreground" selectable numberOfLines={1}>
               {redirectUri}
             </Text>
             <Button variant="ghost" size="sm" className="h-8" onPress={copy}>

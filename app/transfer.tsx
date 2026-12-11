@@ -82,9 +82,9 @@ function Running({ saved }: { saved: SavedTransfer }) {
         <View className="gap-3">
           <View className="flex-row items-end justify-between gap-4">
             <Text className="text-4xl font-semibold tabular-nums leading-none">{percent} %</Text>
-            <Text className="text-sm tabular-nums text-muted-foreground">
+            <Text className="pb-0.5 text-sm tabular-nums text-muted-foreground">
               {remaining && !waitMin ? `${t.remaining(remaining)}  ·  ` : ''}
-              {fmt(done)} / {fmt(total)}
+              {t.outOf(done, total)}
             </Text>
           </View>
           <Progress value={percent} className="h-2 bg-neutral-800" />
@@ -103,14 +103,20 @@ function Running({ saved }: { saved: SavedTransfer }) {
                 <View className="flex-row items-center gap-3">
                   <Text
                     numberOfLines={1}
-                    className={cn('min-w-0 flex-1 text-[15px]', isRunning ? 'font-medium' : 'text-muted-foreground')}>
+                    className={cn(
+                      'min-w-0 flex-1 text-[15px]',
+                      isRunning && 'font-medium',
+                      !isRunning && !isDone && 'text-muted-foreground/60'
+                    )}>
                     {stepTitle(step, t)}
                   </Text>
                   {isDone ? (
                     <Text className="text-sm text-primary">{t.done}</Text>
+                  ) : isRunning ? (
+                    <Text className="text-sm tabular-nums">{t.outOf(Math.min(p.done, stTotal), stTotal)}</Text>
                   ) : (
-                    <Text className={cn('text-sm tabular-nums', isRunning ? 'text-foreground' : 'text-muted-foreground')}>
-                      {isRunning ? `${fmt(Math.min(p.done, stTotal))} / ${fmt(stTotal)}` : fmt(stTotal)}
+                    <Text className="text-sm tabular-nums text-muted-foreground/60">
+                      {step.kind === 'playlist-follow' ? t.toFollow : fmt(stTotal)}
                     </Text>
                   )}
                 </View>
@@ -135,10 +141,10 @@ function Running({ saved }: { saved: SavedTransfer }) {
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: 'good' | 'bad' }) {
   return (
-    <View className="flex-1 gap-1 px-4 py-3.5 sm:px-5">
+    <View className="flex-1 gap-2 px-4 py-4 sm:px-5">
       <Text
         className={cn(
-          'text-xl font-semibold tabular-nums',
+          'text-[28px] font-semibold leading-none tabular-nums',
           tone === 'good' && value > 0 && 'text-primary',
           tone === 'bad' && value > 0 && 'text-destructive'
         )}>

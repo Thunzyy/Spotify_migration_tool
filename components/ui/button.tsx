@@ -91,10 +91,18 @@ const buttonTextVariants = cva(
 type ButtonProps = React.ComponentProps<typeof Pressable> & React.RefAttributes<typeof Pressable> & VariantProps<typeof buttonVariants>;
 
 function Button({ className, variant, size, ...props }: ButtonProps) {
+  // A disabled primary button turns neutral grey: dark text on dimmed green reads as broken.
+  const mutedPrimary = props.disabled && (variant ?? 'default') === 'default';
   return (
-    <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
+    <TextClassContext.Provider
+      value={cn(buttonTextVariants({ variant, size }), mutedPrimary && 'text-muted-foreground')}>
       <Pressable
-        className={cn(props.disabled && 'opacity-50', buttonVariants({ variant, size }), className)}
+        className={cn(
+          props.disabled && !mutedPrimary && 'opacity-50',
+          buttonVariants({ variant, size }),
+          mutedPrimary && 'bg-secondary web:hover:bg-secondary',
+          className
+        )}
         role="button"
         {...props}
       />

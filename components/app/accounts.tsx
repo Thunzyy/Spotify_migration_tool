@@ -60,6 +60,7 @@ function AccountRow({
           ? t.networkError
           : undefined;
 
+  const withAvatar = account.status === 'ready' && !!account.profile;
   const change = async () => {
     await app.disconnect(role);
     app.connect(role);
@@ -67,7 +68,7 @@ function AccountRow({
 
   const action =
     account.status === 'loading' || refused ? null : account.status === 'ready' ? (
-      <Button size="sm" variant={conflict ? 'outline' : 'ghost'} className="h-9" onPress={change}>
+      <Button size="sm" variant={conflict ? 'outline' : 'ghost'} className={cn('h-9', !conflict && '-mr-3')} onPress={change}>
         <Text className={cn(!conflict && 'font-normal text-muted-foreground')}>{t.change}</Text>
       </Button>
     ) : (
@@ -78,8 +79,8 @@ function AccountRow({
 
   return (
     <View className={cn('gap-3 px-4 py-3.5 sm:px-5', role === 'dest' && 'border-t border-border')}>
-      <View className="min-h-10 flex-row items-center gap-3">
-        <Text className="w-12 text-sm text-muted-foreground sm:w-14">{role === 'source' ? t.from : t.to}</Text>
+      <View className={cn('min-h-10 flex-row gap-3', refused ? 'items-start' : 'items-center')}>
+        <Text className={cn('w-12 text-sm text-muted-foreground sm:w-14', refused && 'pt-3')}>{role === 'source' ? t.from : t.to}</Text>
 
         {account.status === 'loading' ? (
           <View className="flex-1 flex-row items-center gap-3">
@@ -108,20 +109,22 @@ function AccountRow({
               ) : null}
             </View>
           </View>
+        ) : refused ? (
+          <View className="min-w-0 flex-1 gap-1 pt-2.5 sm:max-w-md">
+            <Text className="font-medium text-destructive">{t.refusedTitle}</Text>
+            <Text className="text-sm text-muted-foreground">{t.refusedBody}</Text>
+          </View>
         ) : (
-          <Text className={cn('min-w-0 flex-1 text-sm', refused ? 'font-medium text-destructive' : 'text-muted-foreground')}>
-            {refused ? t.refusedTitle : t.notConnected}
-          </Text>
+          <Text className="min-w-0 flex-1 text-sm text-muted-foreground">{t.notConnected}</Text>
         )}
 
         {action}
       </View>
 
       {refused || otherError || conflict || (hint && account.status !== 'error') ? (
-      <View className="ml-[60px] gap-3 sm:ml-[68px]">
+      <View className={cn('ml-[60px] gap-3', withAvatar ? 'sm:ml-[116px]' : 'sm:ml-[68px]')}>
         {refused ? (
           <>
-            <Text className="text-sm text-muted-foreground">{t.refusedBody}</Text>
             <View className="flex-row flex-wrap gap-2">
               <Button size="sm" className="h-9" onPress={() => Linking.openURL(DASHBOARD)}>
                 <Text>{t.openDashboard}</Text>

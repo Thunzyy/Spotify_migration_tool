@@ -45,8 +45,14 @@ export default function HomeScreen() {
     const items = app.library[key];
     if (!items) return <Skeleton className="h-4 w-10" />;
     const on = app.categories.includes(c);
-    if (c === 'playlists' && app.selectedPlaylistIds.length !== items.length)
-      return <Count muted={!on}>{t.outOf(app.selectedPlaylistIds.length, items.length)}</Count>;
+    if (c === 'playlists') {
+      // Same unit as the total: songs of copied playlists, 1 per followed playlist.
+      const picked = new Set(app.selectedPlaylistIds);
+      const n = (playlists ?? [])
+        .filter((pl) => picked.has(pl.id))
+        .reduce((sum, pl) => sum + (isCopyable(pl, source.profile!.id) ? (pl.trackCount ?? 0) : 1), 0);
+      return <Count muted={!on}>{fmt(n)}</Count>;
+    }
     return <Count muted={!on}>{fmt(items.length)}</Count>;
   };
 
@@ -54,16 +60,14 @@ export default function HomeScreen() {
     <Screen
       title={choosing && dest.status === 'ready' ? t.homeChoose : t.homeConnect}
       bottomBar={
-        choosing ? (
-          <View className="flex-row items-center justify-between gap-4">
-            <Text className="flex-1 text-sm text-muted-foreground" numberOfLines={2}>
-              {selectedCount ? t.selectedItems(selectedCount) : t.nothingSelected}
-            </Text>
-            <Button size="lg" disabled={!bothReady || !selectedCount} onPress={() => router.push('/review')}>
-              <Text>{t.review}</Text>
-            </Button>
-          </View>
-        ) : undefined
+        <View className="flex-row items-center justify-between gap-4">
+          <Text className={cn('flex-1 text-sm', choosing && selectedCount ? 'text-foreground' : 'text-muted-foreground')} numberOfLines={2}>
+            {!bothReady ? t.connectBoth : selectedCount ? t.selectedItems(selectedCount) : t.nothingSelected}
+          </Text>
+          <Button size="lg" disabled={!bothReady || !selectedCount} onPress={() => router.push('/review')}>
+            <Text>{t.review}</Text>
+          </Button>
+        </View>
       }>
       {interrupted ? (
         <Alert icon={CirclePause} className="gap-3">
@@ -102,7 +106,7 @@ export default function HomeScreen() {
             <View className="gap-2">
               <SectionTitle
                 right={
-                  <View className="flex-row gap-2">
+                  <View className="flex-row gap-3 pr-3 sm:pr-4">
                     <Button variant="link" size="sm" className="h-10 px-1" onPress={() => app.setAllPlaylists(true)}>
                       <Text className="font-normal">{t.selectAll}</Text>
                     </Button>
@@ -139,7 +143,7 @@ export default function HomeScreen() {
           Client ID {app.clientId.slice(0, 6)}…{app.clientId.slice(-4)}
         </Text>
         <Button variant="link" size="sm" className="h-10 px-1" onPress={() => router.push('/setup')}>
-          <Text className="font-normal">{t.changeClientId}</Text>
+          <Text className="font-normal text-muted-foreground underline">{t.changeClientId}</Text>
         </Button>
       </View>
     </Screen>
