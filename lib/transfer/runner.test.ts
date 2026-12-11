@@ -247,6 +247,18 @@ describe('library categories', () => {
     expect(events.at(-1)).toEqual({ type: 'stopped' });
   });
 
+  it('reports an expired login as status 401', async () => {
+    const dest = new FakeSpotify();
+    // Shape of AuthError('expired'): a plain Error with status 401 (auth.ts pulls in react-native).
+    dest.nextWriteError = Object.assign(new Error('expired'), { code: 'expired', status: 401 });
+    const { report } = await run({
+      snap: snapshot({ albums: [lib('album', 'a')] }),
+      selection: { categories: ['albums'], playlistIds: [] },
+      dest,
+    });
+    expect(report.halted).toEqual({ message: 'expired', status: 401 });
+  });
+
   it('stops on an expired session instead of failing every step', async () => {
     const dest = new FakeSpotify();
     dest.nextWriteError = new SpotifyApiError(401, 'Token expired');
@@ -317,7 +329,7 @@ describe('playlists', () => {
     const adds = dest.writes().filter((c) => c.path.endsWith('/items'));
     expect(adds.map((c) => c.body.uris.length)).toEqual([100, 100, 50]);
     expect(dest.playlists[0].uris).toEqual(entries.map((_, i) => `spotify:track:t${i}`));
-    expect(last['playlist:big']).toEqual({ done: 250, total: 250, status: 'done', destPlaylistId: 'new1' });
+    expect(last['playlist:big']).toMatchObject({ done: 250, total: 250, status: 'done', destPlaylistId: 'new1' });
   });
 
   it('does not add a chunk twice when Spotify applied it but the answer was lost', async () => {
@@ -334,6 +346,27 @@ describe('playlists', () => {
     expect(dest.playlists[0].uris).toEqual(entries.map((_, i) => `spotify:track:t${i}`));
     expect(report.steps[0].added).toBe(150);
     expect(report.totals.failed).toBe(0);
+  });
+
+  it('checks what landed after a lost answer, even with an earlier refused track', async () => {
+    const entries = Array.from({ length: 250 }, (_, i) => trackEntry(`t${i}`, ''));
+    const src = new FakeSpotify({ 'playlists/big/items': page(entries) });
+    const dest = new FakeSpotify();
+    dest.failAddUris.set('spotify:track:t2', 400);
+    let adds = 0;
+    dest.beforeWrite = (c) => {
+      if (c.path.endsWith('/items') && c.body.uris.length === 100 && ++adds === 2) dest.nextAddAppliedThenFails = 502;
+    };
+    const { report } = await run({
+      snap: snapshot({ playlists: [pl('big')] }),
+      selection: { categories: ['playlists'], playlistIds: ['big'] },
+      source: src,
+      dest,
+    });
+    const uris = dest.playlists[0].uris;
+    expect(new Set(uris).size).toBe(uris.length);
+    expect(uris).toHaveLength(249);
+    expect(report.steps[0].added).toBe(249);
   });
 
   it('isolates one refused track instead of losing its whole chunk', async () => {
@@ -382,6 +415,38 @@ function withPlaylist(id: string, n: number) {
 }
 
 describe('resume', () => {
+  it('counts refused tracks when it resumes from the size of the copy', async () => {
+    const entries = Array.from({ length: 250 }, (_, i) => trackEntry(`t${i}`, ''));
+    const src = new FakeSpotify({ 'playlists/big/items': page(entries) });
+    // t2 was refused earlier: the copy holds 199 tracks for a position of 200.
+    const dest = new FakeSpotify();
+    dest.playlists.push({
+      id: 'existing',
+      name: 'copy',
+      public: false,
+      uris: Array.from({ length: 200 }, (_, i) => `spotify:track:t${i}`).filter((u) => u !== 'spotify:track:t2'),
+    });
+    await run({
+      snap: snapshot({ playlists: [pl('big', 'me', { trackCount: 250 })] }),
+      selection: { categories: ['playlists'], playlistIds: ['big'] },
+      source: src,
+      dest,
+      progress: { 'playlist:big': { done: 200, total: 250, status: 'running', destPlaylistId: 'existing', refused: 1 } },
+    });
+    const uris = dest.playlists[0].uris;
+    expect(uris).toHaveLength(249);
+    expect(new Set(uris).size).toBe(249);
+  });
+
+  it('does not count local files again when a step already counted them', async () => {
+    const { report } = await run({
+      snap: snapshot({ liked: [track('a', '2024-01-01T00:00:00Z')], likedLocal: [{ uri: 'spotify:local:x', name: 'x', reason: 'local' }] as never }),
+      selection: { categories: ['liked'], playlistIds: [] },
+      progress: { liked: { done: 0, total: 1, status: 'pending', localCounted: true } },
+    });
+    expect(report.steps[0].skippedLocal).toBe(0);
+  });
+
   it('trusts the destination playlist over a saved position that is behind', async () => {
     const entries = Array.from({ length: 250 }, (_, i) => trackEntry(`t${i}`, ''));
     const src = new FakeSpotify({ 'playlists/big/items': page(entries) });

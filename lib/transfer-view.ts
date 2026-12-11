@@ -96,7 +96,7 @@ export function prepareRetry(saved: SavedTransfer): SavedTransfer | null {
     const uris = new Set(retry.map((f) => f.uri));
     if (!('items' in step)) return step;
     const items = step.items.filter((i) => uris.has(i.uri));
-    progress[step.id] = { done: 0, total: items.length, status: 'pending' };
+    progress[step.id] = { done: 0, total: items.length, status: 'pending', localCounted: true };
     return { ...step, items, total: items.length } as PlanStep;
   });
 

@@ -69,7 +69,7 @@ function AccountRow({
   const action =
     account.status === 'loading' || refused ? null : account.status === 'ready' ? (
       <Button size="sm" variant={conflict ? 'default' : 'ghost'} className={cn('h-9', !conflict && '-mr-3')} onPress={change}>
-        <Text className={cn(!conflict && 'font-normal text-muted-foreground')}>{t.change}</Text>
+        <Text className={cn(!conflict && 'font-medium text-foreground')}>{t.change}</Text>
       </Button>
     ) : (
       <Button size="sm" variant={primary ? 'default' : 'outline'} className="h-9" onPress={() => app.connect(role)}>

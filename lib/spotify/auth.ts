@@ -38,8 +38,11 @@ type StoredToken = { accessToken: string; refreshToken?: string; expiresAt: numb
 type PendingLogin = { role: Role; verifier: string; redirectUri: string; clientId: string };
 
 export class AuthError extends Error {
+  /** 401 for an expired session, so code that only knows HTTP statuses reads it right. */
+  readonly status?: number;
   constructor(public code: 'denied' | 'state' | 'exchange' | 'expired', message?: string) {
     super(message ?? code);
+    if (code === 'expired') this.status = 401;
   }
 }
 

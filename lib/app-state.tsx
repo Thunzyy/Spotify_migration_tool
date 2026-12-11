@@ -137,7 +137,8 @@ export function AppProvider({
   const fixed = initial != null;
   const runRef = React.useRef<ActiveRun | null>(null);
   /** A discarded run that may still have a request in flight. */
-  const drainingRef = React.useRef<ActiveRun | null>(null);
+  const drainingRef = React.useRef<ActiveRun[]>([]);
+  const startingRef = React.useRef(false);
   const transferRef = React.useRef<SavedTransfer | null>(state.transfer);
   const stateRef = React.useRef(state);
   stateRef.current = state;
@@ -244,21 +245,30 @@ export function AppProvider({
 
   /** Stops the current run, if any, and waits for its last request to settle. */
   const stopRun = React.useCallback(async () => {
-    for (const run of [runRef.current, drainingRef.current]) {
+    for (const run of [runRef.current, ...drainingRef.current]) {
       if (!run) continue;
       run.controller.abort();
       await run.done;
     }
-    drainingRef.current = null;
+    drainingRef.current = [];
   }, []);
 
   const execute = React.useCallback(
     async (getSaved: () => SavedTransfer | null) => {
-      if (!clients) return;
+      // A double tap must not start two runs: only one start is handled at a time.
+      if (!clients || startingRef.current) return;
+      startingRef.current = true;
       // Never two runs writing at once: the previous one finishes its request first.
-      await stopRun();
+      try {
+        await stopRun();
+      } catch {
+        // stopRun only awaits settled runs; nothing to recover
+      }
       const saved = getSaved();
-      if (!saved) return;
+      if (!saved) {
+        startingRef.current = false;
+        return;
+      }
       const { source, dest } = stateRef.current.accounts;
       if (
         source.profile?.id !== saved.sourceId ||
@@ -266,6 +276,7 @@ export function AppProvider({
         saved.sourceId === saved.destId
       ) {
         patch({ run: { phase: 'paused', error: 'accounts' } });
+        startingRef.current = false;
         return;
       }
 
@@ -273,6 +284,7 @@ export function AppProvider({
       let settle!: () => void;
       const run: ActiveRun = { controller, done: new Promise<void>((r) => (settle = r)), timer: null };
       runRef.current = run;
+      startingRef.current = false;
       // Discard or a newer run makes this one stale: it then writes nothing more to the state.
       const live = () => runRef.current === run;
       let latest = saved;
@@ -430,7 +442,7 @@ export function AppProvider({
     discard: async () => {
       const run = runRef.current;
       runRef.current = null; // the stopped run then saves nothing over the discard
-      drainingRef.current = run;
+      if (run) drainingRef.current.push(run);
       if (run) {
         if (run.timer) clearTimeout(run.timer);
         run.controller.abort();

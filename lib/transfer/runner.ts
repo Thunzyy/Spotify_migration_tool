@@ -18,6 +18,10 @@ export interface StepProgress {
   destPlaylistId?: string;
   status: StepStatus;
   mode?: 'dated' | 'single';
+  /** Playlist copy: tracks Spotify refused. The copy then holds `done - refused` tracks. */
+  refused?: number;
+  /** Local files of this step are already in a report. */
+  localCounted?: boolean;
 }
 
 export type Progress = Record<string /* stepId */, StepProgress>;
@@ -172,7 +176,8 @@ export async function runTransfer(args: RunTransferArgs): Promise<TransferReport
   } catch (e) {
     if (!(e instanceof Stopped)) {
       report.halted = { message: messageOf(e) };
-      if (e instanceof SpotifyApiError) report.halted.status = e.status;
+      const status = (e as { status?: unknown }).status;
+      if (typeof status === 'number') report.halted.status = status;
     }
     report.stopped = true;
     ctx.persist();
@@ -253,11 +258,12 @@ async function runLibraryStep(ctx: Ctx, step: LibraryStep | PlaylistFollowStep, 
   }
   startStep(ctx, step, items.length);
 
-  if (fresh && step.kind === 'liked' && step.skippedLocal) {
+  if (fresh && !entry.localCounted && step.kind === 'liked' && step.skippedLocal) {
     for (const local of step.skippedLocal) {
       sr.skippedLocal++;
       ctx.emit({ type: 'item-skipped', stepId: step.id, uri: local.uri, name: local.name, reason: 'local' });
     }
+    entry.localCounted = true;
   }
 
   ctx.checkAbort();
@@ -346,18 +352,19 @@ async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport)
 
   const stats = newReadStats();
   const uris = await fetchPlaylistUris(source, pl.id, stats);
-  if (fresh) {
+  if (fresh && !entry.localCounted) {
     sr.skippedLocal = stats.skippedLocal;
     for (const local of stats.localItems) {
       ctx.emit({ type: 'item-skipped', stepId: step.id, uri: local.uri, name: local.name, reason: 'local' });
     }
+    entry.localCounted = true;
   }
   entry.total = uris.length;
   if (entry.destPlaylistId) {
     // The copy only holds what this tool added, so its size is the true position,
     // even when the last saved progress is behind (closed tab, lost answer).
     const have = await destCount(dest, entry.destPlaylistId);
-    if (have !== null) entry.done = have;
+    if (have !== null) entry.done = have + (entry.refused ?? 0);
   }
   if (entry.done > uris.length) entry.done = uris.length;
   stepProgress(ctx, step.id, pl.name);
@@ -386,8 +393,9 @@ async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport)
       if (isFatal(e)) throw e;
       // Spotify may have applied the chunk before failing: look before adding again.
       const have = await destCount(dest, destId);
-      if (have !== null && have > entry.done) {
-        const landed = Math.min(have, entry.done + chunk.length) - entry.done;
+      const before = entry.done - (entry.refused ?? 0); // tracks in the copy before this chunk
+      if (have !== null && have > before) {
+        const landed = Math.min(have - before, chunk.length);
         sr.added += landed;
         entry.done += landed;
       } else {
@@ -400,6 +408,7 @@ async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport)
           } catch (err) {
             if (isFatal(err)) throw err;
             reportFailure(ctx, step.id, sr, failure(undefined, messageOf(err), uri));
+            entry.refused = (entry.refused ?? 0) + 1;
           }
           entry.done++;
           stepProgress(ctx, step.id, pl.name);

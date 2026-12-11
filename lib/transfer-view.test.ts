@@ -101,7 +101,8 @@ describe('prepareRetry', () => {
     const liked = next.plan.steps.find((s) => s.id === 'liked')!;
     expect(liked.total).toBe(1);
     expect((liked as { items: { uri: string }[] }).items.map((i) => i.uri)).toEqual(['spotify:track:b']);
-    expect(next.progress.liked).toEqual({ done: 0, total: 1, status: 'pending' });
+    // Local files were reported by the first run: the retry must not count them again.
+    expect(next.progress.liked).toEqual({ done: 0, total: 1, status: 'pending', localCounted: true });
     expect(next.progress['playlist:p']).toEqual({ done: 2, total: 5, status: 'pending', destPlaylistId: 'd1' });
     expect(next.progress.albums.status).toBe('done');
     // The finished run becomes history without the failures being retried.

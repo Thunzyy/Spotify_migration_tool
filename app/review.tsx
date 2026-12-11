@@ -43,6 +43,7 @@ export default function ReviewScreen() {
   const { t } = useI18n();
   const app = useApp();
   const router = useRouter();
+  const [starting, setStarting] = React.useState(false);
   const plan = React.useMemo(() => (app.ready ? app.preparePlan() : null), [app.ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!app.ready) return <Screen>{null}</Screen>;
@@ -76,7 +77,9 @@ export default function ReviewScreen() {
           </Button>
           <Button
             size="lg"
+            disabled={starting}
             onPress={() => {
+              setStarting(true);
               app.start(plan);
               router.replace('/transfer');
             }}>

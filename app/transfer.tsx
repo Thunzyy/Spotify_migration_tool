@@ -110,14 +110,24 @@ function Running({ saved }: { saved: SavedTransfer }) {
 
         <List>
           {saved.plan.steps.map((step, i) => {
+            const header =
+              isPlaylist(step.kind) && !isPlaylist(saved.plan.steps[i - 1]?.kind) ? (
+                <GroupHeader key={`h${i}`} first={i === 0} label={t.playlists} />
+              ) : null;
             const p = saved.progress[step.id];
             const stTotal = stepTotal(step, saved);
             const isRunning = p?.status === 'running';
             const isDone = p?.status === 'done';
-            return (
+            return [
+              header,
               <View
                 key={step.id}
-                className={cn('min-h-12 justify-center gap-2 px-4 py-3 sm:px-5', i > 0 && 'border-t border-border', isRunning && 'bg-accent/50')}>
+                className={cn(
+                  'min-h-12 justify-center gap-2 py-3 pr-4 sm:pr-5',
+                  isPlaylist(step.kind) ? 'pl-8 sm:pl-9' : 'pl-4 sm:pl-5',
+                  (i > 0 || header) && 'border-t border-border',
+                  isRunning && 'bg-accent/50'
+                )}>
                 <View className="flex-row items-center gap-3">
                   <Text
                     numberOfLines={1}
@@ -129,7 +139,9 @@ function Running({ saved }: { saved: SavedTransfer }) {
                     {stepTitle(step, t)}
                   </Text>
                   {isDone ? (
-                    <Text className="text-sm text-primary">{t.done}</Text>
+                    <Text className="text-sm tabular-nums text-primary">
+                      {step.kind === 'playlist-follow' ? t.followed : fmt(stTotal)}
+                    </Text>
                   ) : isRunning ? (
                     <Text className="text-sm tabular-nums">{t.outOf(Math.min(p.done, stTotal), stTotal)}</Text>
                   ) : (
@@ -148,12 +160,22 @@ function Running({ saved }: { saved: SavedTransfer }) {
                     ) : null}
                   </View>
                 ) : null}
-              </View>
-            );
+              </View>,
+            ];
           })}
         </List>
       </Panel>
     </Screen>
+  );
+}
+
+const isPlaylist = (kind?: string) => kind === 'playlist-copy' || kind === 'playlist-follow';
+
+function GroupHeader({ label, first }: { label: string; first?: boolean }) {
+  return (
+    <View className={cn('bg-secondary/40 px-4 py-2 sm:px-5', !first && 'border-t border-border')}>
+      <Text className="text-[13px] font-medium text-muted-foreground">{label}</Text>
+    </View>
   );
 }
 
@@ -164,11 +186,12 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: 'go
         className={cn(
           'text-[28px] font-semibold leading-none tabular-nums',
           tone === 'good' && value > 0 && 'text-primary',
-          tone === 'bad' && value > 0 && 'text-destructive'
         )}>
         {fmt(value)}
       </Text>
-      <Text className="text-sm text-muted-foreground">{label}</Text>
+      <Text className={cn('text-sm', tone === 'bad' && value > 0 ? 'text-destructive' : 'text-muted-foreground')}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -239,10 +262,19 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
         <List>
           {report.steps.map((s, i) => {
             const ok = s.added + s.alreadyThere;
-            return (
+            const header =
+              isPlaylist(s.kind) && !isPlaylist(report.steps[i - 1]?.kind) ? (
+                <GroupHeader key={`h${i}`} first={i === 0} label={t.playlists} />
+              ) : null;
+            return [
+              header,
               <View
                 key={s.stepId}
-                className={cn('min-h-12 flex-row items-center gap-3 px-4 py-2.5 sm:px-5', i > 0 && 'border-t border-border')}>
+                className={cn(
+                  'min-h-12 flex-row items-center gap-3 py-2.5 pr-4 sm:pr-5',
+                  isPlaylist(s.kind) ? 'pl-8 sm:pl-9' : 'pl-4 sm:pl-5',
+                  (i > 0 || header) && 'border-t border-border'
+                )}>
                 <Text className="min-w-0 flex-1 text-[15px]" numberOfLines={1}>
                   {stepTitle(s, t)}
                 </Text>
@@ -253,8 +285,8 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
                       ? t.outOf(ok, ok + s.failed.length)
                       : fmt(ok)}
                 </Text>
-              </View>
-            );
+              </View>,
+            ];
           })}
         </List>
       </Panel>

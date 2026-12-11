@@ -63,10 +63,8 @@ export default function HomeScreen() {
       bottomBar={
         <View className="flex-row items-center justify-between gap-4">
           <Text className={cn('flex-1 text-sm', choosing && selectedCount ? 'text-foreground' : 'text-muted-foreground')} numberOfLines={2}>
-            {sameAccount
-              ? t.differentAccounts
-              : source.error === 'refused' || dest.error === 'refused'
-                ? t.refusedHint
+            {sameAccount || source.error === 'refused' || dest.error === 'refused'
+              ? ''
               : !bothReady
                 ? t.connected([source, dest].filter((a) => a.status === 'ready').length)
                 : selectedCount
@@ -109,7 +107,11 @@ export default function HomeScreen() {
                   aside={
                     c === 'playlists' && playlists?.length ? (
                       <Text className="text-sm text-muted-foreground" numberOfLines={1}>
-                        {t.playlistCount(app.selectedPlaylistIds.length, playlists.length)}
+                        {(() => {
+                          const picked = playlists.filter((pl) => app.selectedPlaylistIds.includes(pl.id));
+                          const follow = picked.filter((pl) => !isCopyable(pl, source.profile!.id)).length;
+                          return t.playlistSplit(picked.length - follow, follow);
+                        })()}
                       </Text>
                     ) : null
                   }
@@ -161,7 +163,7 @@ export default function HomeScreen() {
           Client ID {app.clientId.slice(0, 6)}…{app.clientId.slice(-4)}
         </Text>
         <Button variant="link" size="sm" className="h-10 px-1" onPress={() => router.push('/setup')}>
-          <Text className="font-normal text-foreground">{t.changeClientId}</Text>
+          <Text className="font-medium text-foreground">{t.changeClientId}</Text>
         </Button>
       </View>
     </Screen>
