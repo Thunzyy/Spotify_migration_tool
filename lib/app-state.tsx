@@ -114,6 +114,8 @@ export type State = {
   transfer: SavedTransfer | null;
   activity: Activity[];
   run: RunState;
+  /** The first-run guide is done: both accounts were connected once. */
+  onboarded: boolean;
 };
 
 type Actions = {
@@ -131,6 +133,7 @@ type Actions = {
   /** Redo what failed in a finished transfer. */
   retry: () => void;
   discard: () => Promise<void>;
+  finishOnboarding: () => void;
 };
 
 export type AppContextValue = State & Actions & { selectedPlaylistIds: string[] };
@@ -174,6 +177,7 @@ export function AppProvider({
     transfer: null,
     activity: [],
     run: { phase: 'idle' },
+    onboarded: false,
     ...initial,
   }));
   const fixed = initial != null;
@@ -263,10 +267,13 @@ export function AppProvider({
       return;
     }
     (async () => {
-      const [stored, fromFile, transfer] = await Promise.all([
+      const [stored, fromFile, transfer, onboardedFlag, sourceSession, destSession] = await Promise.all([
         loadJSON<string>('clientId'),
         loadFileClientId(),
         loadJSON<SavedTransfer>('transfer'),
+        loadJSON<boolean>('onboarded'),
+        hasSession('source'),
+        hasSession('dest'),
       ]);
       // The file is shared by every browser: it wins. Logins made with another Client ID no longer apply.
       let clientId = stored;
@@ -282,6 +289,8 @@ export function AppProvider({
         clientId: clientId ?? process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID ?? null,
         transfer,
         run: { phase: transfer && !transfer.report ? 'paused' : transfer?.report ? 'finished' : 'idle' },
+        // Set up before the guide existed: both logins are there, nothing to guide.
+        onboarded: onboardedFlag ?? (sourceSession && destSession),
         ready: true,
       });
     })();
@@ -431,6 +440,7 @@ export function AppProvider({
 
   const actions: Actions = {
     setClientId: async (id) => {
+      if (fixed) return patch({ clientId: id }); // screenshots touch neither storage nor .env
       // Logins belong to an app: a new Client ID needs new logins.
       if (id !== state.clientId) await Promise.all([clearSession('source'), clearSession('dest')]);
       if (id) await saveJSON('clientId', id);
@@ -519,6 +529,10 @@ export function AppProvider({
         if (next) persistTransfer(next);
         return next;
       });
+    },
+    finishOnboarding: () => {
+      if (!fixed) void saveJSON('onboarded', true);
+      patch({ onboarded: true });
     },
     discard: async () => {
       const run = runRef.current;

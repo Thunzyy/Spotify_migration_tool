@@ -67,6 +67,7 @@ const library = {
 
 const ready = {
   ready: true,
+  onboarded: true,
   clientId: '0f3a9c1e7b2d4c6a8e5f1b3d7a9c2e40',
   accounts: {
     source: { status: 'ready' as const, profile: source, counts: SOURCE_COUNTS },
@@ -148,7 +149,16 @@ export function fixtureFromUrl(): Partial<State> | undefined {
     case 'setup':
       return { ready: true, clientId: null };
     case 'empty':
+      return { ready: true, onboarded: true, clientId: ready.clientId };
+    // The first-run guide: Dashboard first, then the destination login, then the source.
+    case 'onboard-dest':
       return { ready: true, clientId: ready.clientId };
+    case 'onboard-source':
+      return {
+        ready: true,
+        clientId: ready.clientId,
+        accounts: { source: { status: 'empty' }, dest: { status: 'ready', profile: dest } },
+      };
     case 'loading':
       return {
         ...ready,
@@ -158,6 +168,7 @@ export function fixtureFromUrl(): Partial<State> | undefined {
     case 'refused':
       return {
         ready: true,
+        onboarded: true,
         clientId: ready.clientId,
         accounts: { source: { status: 'error', error: 'refused' }, dest: { status: 'ready', profile: dest } },
       };

@@ -1,47 +1,248 @@
 import { Panel, Screen } from '@/components/app/screen';
-import { CLIENT_ID, ClientIdField, SetupSteps } from '@/components/app/spotify-app';
+import { CLIENT_ID, ClientIdField, DASHBOARD, RedirectUriBox } from '@/components/app/spotify-app';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { useApp } from '@/lib/app-state';
-import { useI18n } from '@/lib/i18n';
+import { useApp, type Account } from '@/lib/app-state';
+import { useI18n, type Dict } from '@/lib/i18n';
+import { loadJSON, saveJSON } from '@/lib/storage';
+import { cn } from '@/lib/utils';
 import { Redirect, useRouter } from 'expo-router';
+import { Check } from 'lucide-react-native';
 import * as React from 'react';
-import { View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 
-/** First run: link the Spotify app. Later changes happen in Settings. */
+/**
+ * First-run guide, in the order Spotify needs it: the destination account owns the app
+ * (Development Mode needs Premium), so it comes first; the source account is allowed, then connected.
+ */
+const STEPS = ['login', 'app', 'uri', 'clientId', 'dest', 'users', 'source'] as const;
+type StepId = (typeof STEPS)[number];
+/** Steps done on the Spotify Dashboard: nothing to check, the user moves on. */
+const MANUAL: StepId[] = ['login', 'app', 'uri'];
+
+function accountError(account: Account, t: Dict) {
+  switch (account.error) {
+    case 'refused':
+      return t.refusedBody;
+    case 'expired':
+      return t.sessionExpired;
+    case 'login':
+      return t.loginFailed;
+    case 'network':
+      return t.networkError;
+    default:
+      return undefined;
+  }
+}
+
 export default function SetupScreen() {
   const { t } = useI18n();
   const app = useApp();
   const router = useRouter();
+  const [saved, setSaved] = React.useState<StepId | null | undefined>(undefined);
   const [value, setValue] = React.useState('');
+  const { source, dest } = app.accounts;
+  const sameAccount = source.status === 'ready' && dest.status === 'ready' && source.profile?.id === dest.profile?.id;
+  const done = !!app.clientId && dest.status === 'ready' && source.status === 'ready' && !sameAccount;
+
+  React.useEffect(() => {
+    loadJSON<StepId>('onboardingStep').then((s) => setSaved(s && STEPS.includes(s) ? s : null));
+  }, []);
+
+  React.useEffect(() => {
+    if (app.ready && !app.onboarded && done) {
+      app.finishOnboarding();
+      router.replace('/');
+    }
+  }, [app, done, router]);
+
+  if (!app.ready || saved === undefined) return <Screen>{null}</Screen>;
+  if (app.onboarded && app.clientId) return <Redirect href="/" />;
+
+  // Where the guide stands: what is already true wins over the step remembered.
+  const current: StepId = !app.clientId
+    ? saved && STEPS.indexOf(saved) <= STEPS.indexOf('clientId')
+      ? saved
+      : 'login'
+    : dest.status !== 'ready'
+      ? 'dest'
+      : saved === 'source' || source.status !== 'empty' || sameAccount
+        ? 'source'
+        : 'users';
+  const at = STEPS.indexOf(current);
+
+  const go = (step: StepId) => {
+    setSaved(step);
+    void saveJSON('onboardingStep', step);
+  };
+  const next = () => go(STEPS[at + 1]!);
+
   const trimmed = value.trim();
   const valid = CLIENT_ID.test(trimmed);
   const showError = trimmed.length >= 32 && !valid;
-
-  if (app.ready && app.clientId) return <Redirect href="/" />;
-
-  const submit = async () => {
+  const saveClientId = async () => {
     if (!valid) return;
     await app.setClientId(trimmed);
-    router.replace('/');
+    go('dest');
+  };
+
+  const changeSource = async () => {
+    await app.disconnect('source');
+    app.connect('source');
+  };
+
+  const content: Record<StepId, { title: string; detail?: string; body?: React.ReactNode; actions?: React.ReactNode }> = {
+    login: {
+      title: t.obLogin,
+      detail: t.obLoginDetail,
+      actions: (
+        <>
+          <Button onPress={() => Linking.openURL(DASHBOARD)}>
+            <Text>{t.openDashboard}</Text>
+          </Button>
+          <Button variant="outline" onPress={next}>
+            <Text>{t.continue}</Text>
+          </Button>
+        </>
+      ),
+    },
+    app: {
+      title: t.obApp,
+      detail: t.obAppDetail,
+      actions: (
+        <>
+          <Button variant="outline" onPress={() => Linking.openURL(DASHBOARD)}>
+            <Text>{t.openDashboard}</Text>
+          </Button>
+          <Button onPress={next}>
+            <Text>{t.continue}</Text>
+          </Button>
+        </>
+      ),
+    },
+    uri: {
+      title: t.obUri,
+      detail: t.obUriDetail,
+      body: <RedirectUriBox />,
+      actions: (
+        <Button onPress={next}>
+          <Text>{t.continue}</Text>
+        </Button>
+      ),
+    },
+    clientId: {
+      title: t.obClientId,
+      body: (
+        <View className="gap-2">
+          <ClientIdField bare value={value} onChange={setValue} onSubmit={saveClientId} invalid={showError}>
+            <Button disabled={!valid} onPress={saveClientId}>
+              <Text>{t.continue}</Text>
+            </Button>
+          </ClientIdField>
+          {showError ? <Text className="text-sm text-destructive">{t.clientIdInvalid}</Text> : null}
+        </View>
+      ),
+    },
+    dest: {
+      title: t.obDest,
+      detail: t.obDestDetail,
+      body: accountError(dest, t) ? <Text className="text-sm text-destructive">{accountError(dest, t)}</Text> : null,
+      actions: (
+        <Button disabled={dest.status === 'loading'} onPress={() => app.connect('dest')}>
+          <Text>{dest.status === 'loading' ? t.obConnecting : dest.status === 'error' ? t.retry : t.connect}</Text>
+        </Button>
+      ),
+    },
+    users: {
+      title: t.obUsers,
+      detail: t.obUsersDetail,
+      actions: (
+        <>
+          <Button variant="outline" onPress={() => Linking.openURL(DASHBOARD)}>
+            <Text>{t.openDashboard}</Text>
+          </Button>
+          <Button onPress={next}>
+            <Text>{t.continue}</Text>
+          </Button>
+        </>
+      ),
+    },
+    source: {
+      title: t.obSource,
+      detail: t.obSourceDetail,
+      body: sameAccount ? (
+        <Text className="text-sm font-medium text-destructive">{t.sameAccount}</Text>
+      ) : accountError(source, t) ? (
+        <Text className="text-sm text-destructive">{accountError(source, t)}</Text>
+      ) : null,
+      actions: (
+        <>
+          <Button disabled={source.status === 'loading'} onPress={sameAccount ? changeSource : () => app.connect('source')}>
+            <Text>
+              {source.status === 'loading'
+                ? t.obConnecting
+                : sameAccount
+                  ? t.connectOther
+                  : source.status === 'error'
+                    ? t.retry
+                    : t.connect}
+            </Text>
+          </Button>
+          {source.error === 'refused' ? (
+            <Button variant="outline" onPress={() => Linking.openURL(DASHBOARD)}>
+              <Text>{t.openDashboard}</Text>
+            </Button>
+          ) : null}
+        </>
+      ),
+    },
   };
 
   return (
-    <Screen
-      title={t.setupTitle}
-      bottomBar={
-        <View className="flex-row items-center justify-between gap-4">
-          <Text className={showError ? 'flex-1 text-sm text-destructive' : 'flex-1 text-sm text-muted-foreground'}>
-            {showError ? t.clientIdInvalid : valid ? '' : t.pasteClientId}
-          </Text>
-          <Button size="lg" disabled={!valid} onPress={submit}>
-            <Text>{t.continue}</Text>
-          </Button>
-        </View>
-      }>
-      <Panel className="gap-7 rounded-xl border border-border bg-card p-5 sm:p-6">
-        <SetupSteps />
-        <ClientIdField value={value} onChange={setValue} onSubmit={submit} invalid={showError} />
+    <Screen title={t.obTitle}>
+      <Panel className="gap-0 overflow-hidden rounded-xl border border-border bg-card">
+        {STEPS.map((id, i) => {
+          const state = i < at ? 'done' : i === at ? 'current' : 'next';
+          const c = content[id];
+          // Dashboard steps already passed can be opened again; the others follow what is connected.
+          const reopen = state === 'done' && !app.clientId && MANUAL.includes(id);
+          return (
+            <View key={id} className={cn('gap-3 px-5 py-4 sm:px-6', i > 0 && 'border-t border-border', state === 'current' && 'bg-accent/30')}>
+              <Pressable disabled={!reopen} onPress={() => go(id)} className="flex-row items-center gap-3">
+                <View
+                  className={cn(
+                    'size-6 items-center justify-center rounded-full',
+                    state === 'done' && 'bg-primary/15',
+                    state === 'current' && 'border-2 border-primary',
+                    state === 'next' && 'border border-neutral-600',
+                  )}>
+                  {state === 'done' ? <Icon as={Check} strokeWidth={3} className="size-3.5 text-primary" /> : null}
+                </View>
+                <Text
+                  className={cn(
+                    'flex-1 text-[15px]',
+                    state === 'current' ? 'font-semibold' : 'text-muted-foreground',
+                    reopen && 'web:hover:text-foreground',
+                  )}>
+                  {c.title}
+                </Text>
+                {id === 'dest' && state === 'done' && dest.profile ? (
+                  <Text className="max-w-[40%] text-sm text-primary" numberOfLines={1}>
+                    {dest.profile.displayName}
+                  </Text>
+                ) : null}
+              </Pressable>
+              {state === 'current' ? (
+                <View className="gap-3 pl-9">
+                  {c.detail ? <Text className="text-sm text-muted-foreground">{c.detail}</Text> : null}
+                  {c.body}
+                  {c.actions ? <View className="flex-row flex-wrap gap-2">{c.actions}</View> : null}
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
       </Panel>
     </Screen>
   );

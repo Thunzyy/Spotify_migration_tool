@@ -62,6 +62,8 @@ function Header() {
       <Text className="text-base font-semibold" numberOfLines={1}>
         {t.appName}
       </Text>
+      {/* The first-run guide stands alone: no tabs until it is done. */}
+      {path === '/setup' ? null : (
       <View className="flex-row gap-1" role="tablist">
         {tabs.map((tab) => (
           <Button
@@ -78,6 +80,7 @@ function Header() {
           </Button>
         ))}
       </View>
+      )}
     </View>
   );
 }

@@ -23,8 +23,8 @@ function Step({ title, detail, children }: { title: string; detail?: string; chi
   );
 }
 
-/** How to set up the Spotify app: Dashboard, Redirect URI, allowed accounts. */
-export function SetupSteps() {
+/** The Redirect URI to paste in the Spotify app, with a copy button. */
+export function RedirectUriBox() {
   const { t } = useI18n();
   const [copied, setCopied] = React.useState(false);
   const redirectUri = React.useMemo(getRedirectUri, []);
@@ -36,6 +36,21 @@ export function SetupSteps() {
   };
 
   return (
+    <View className="h-10 flex-row items-center gap-2 rounded-md bg-secondary pl-3 pr-1">
+      <Text className="flex-1 text-sm" selectable numberOfLines={1}>
+        {redirectUri}
+      </Text>
+      <Button variant="ghost" size="sm" className="h-8" onPress={copy}>
+        <Text>{copied ? t.copied : t.copy}</Text>
+      </Button>
+    </View>
+  );
+}
+
+/** How to set up the Spotify app: Dashboard, Redirect URI, allowed accounts. */
+export function SetupSteps() {
+  const { t } = useI18n();
+  return (
     <>
       <Step title={t.setupApp} detail={t.setupAppDetail}>
         <Button variant="outline" className="self-start" onPress={() => Linking.openURL(DASHBOARD)}>
@@ -44,14 +59,7 @@ export function SetupSteps() {
       </Step>
 
       <Step title={t.setupRedirect}>
-        <View className="h-10 flex-row items-center gap-2 rounded-md bg-secondary pl-3 pr-1">
-          <Text className="flex-1 text-sm" selectable numberOfLines={1}>
-            {redirectUri}
-          </Text>
-          <Button variant="ghost" size="sm" className="h-8" onPress={copy}>
-            <Text>{copied ? t.copied : t.copy}</Text>
-          </Button>
-        </View>
+        <RedirectUriBox />
       </Step>
 
       <Step title={t.setupUsers} detail={t.setupUsersDetail} />
@@ -65,6 +73,7 @@ export function ClientIdField({
   onSubmit,
   invalid,
   disabled,
+  bare,
   children,
 }: {
   value: string;
@@ -72,15 +81,25 @@ export function ClientIdField({
   onSubmit: () => void;
   invalid: boolean;
   disabled?: boolean;
+  /** Without its own label: the surrounding step already names it. */
+  bare?: boolean;
   children?: React.ReactNode;
 }) {
   const { t } = useI18n();
   return (
     <View className="gap-2.5">
-      <Label nativeID="client-id" className="text-base">
-        {t.clientId}
-      </Label>
-      <Text className="-mt-1.5 text-sm text-muted-foreground">{t.clientIdHint}</Text>
+      {bare ? (
+        <Text nativeID="client-id" className="text-sm text-muted-foreground">
+          {t.clientIdHint}
+        </Text>
+      ) : (
+        <>
+          <Label nativeID="client-id" className="text-base">
+            {t.clientId}
+          </Label>
+          <Text className="-mt-1.5 text-sm text-muted-foreground">{t.clientIdHint}</Text>
+        </>
+      )}
       <View className="flex-row gap-2">
         <Input
           className="flex-1"

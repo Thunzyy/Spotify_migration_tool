@@ -46,7 +46,7 @@ export default function HomeScreen() {
   }, [source.status, app.library, app.categories, app.selectedPlaylistIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!app.ready) return <Screen>{null}</Screen>;
-  if (!app.clientId) return <Redirect href="/setup" />;
+  if (!app.clientId || !app.onboarded) return <Redirect href="/setup" />;
 
   const playlists = app.library.playlists;
   const interrupted = app.transfer && !app.transfer.report ? overallProgress(app.transfer) : null;
@@ -98,7 +98,7 @@ export default function HomeScreen() {
             : source.error === 'refused' || dest.error === 'refused'
               ? t.nextFix(source.error === 'refused' ? 'source' : 'dest')
               : !bothReady
-                ? t.nextConnect(source.status === 'ready' ? 'dest' : 'source')
+                ? t.nextConnect(dest.status === 'ready' ? 'source' : 'dest')
                 : selectedCount
                   ? dest.profile
                     ? t.toEmail(selectedCount, dest.profile.email ?? dest.profile.displayName)

@@ -41,6 +41,7 @@ export default function SettingsScreen() {
         <View className="gap-2">
           <SectionTitle>{t.settingsApp}</SectionTitle>
           <View className="gap-7 rounded-xl border border-border bg-card p-5 sm:p-6">
+            <SetupSteps />
             <View className="gap-2">
               <ClientIdField value={value} onChange={setValue} onSubmit={save} invalid={showError} disabled={busy}>
                 <Button disabled={!valid || !changed || busy} onPress={save}>
@@ -51,7 +52,6 @@ export default function SettingsScreen() {
                 {busy ? t.busyTransfer : showError ? t.clientIdInvalid : t.clientIdChangeNote}
               </Text>
             </View>
-            <SetupSteps />
           </View>
         </View>
 

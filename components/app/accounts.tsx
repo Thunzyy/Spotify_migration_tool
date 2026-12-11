@@ -26,16 +26,17 @@ export function Accounts() {
   const app = useApp();
   const { source, dest } = app.accounts;
   const sameAccount = source.status === 'ready' && dest.status === 'ready' && source.profile?.id === dest.profile?.id;
-  const next: Role | null = source.status !== 'ready' ? 'source' : dest.status !== 'ready' ? 'dest' : null;
+  // Destination first: it owns the Spotify app.
+  const next: Role | null = dest.status !== 'ready' ? 'dest' : source.status !== 'ready' ? 'source' : null;
 
   return (
     <View className="gap-3 sm:flex-row">
-      <AccountCard role="source" account={source} primary={next === 'source'} />
+      <AccountCard role="source" account={source} primary={next === 'source'} hint={next === 'source'} />
       <View className="items-center justify-center">
         <Icon as={ArrowRight} className="hidden size-6 text-muted-foreground sm:flex" />
         <Icon as={ArrowDown} className="size-6 text-muted-foreground sm:hidden" />
       </View>
-      <AccountCard role="dest" account={dest} primary={next === 'dest'} conflict={sameAccount} hint={next === 'dest'} />
+      <AccountCard role="dest" account={dest} primary={next === 'dest'} conflict={sameAccount} />
     </View>
   );
 }
