@@ -7,6 +7,10 @@ module.exports = {
   presets: [require('nativewind/preset')],
   theme: {
     extend: {
+      fontFamily: {
+        // Web only (see web:font-sans): native keeps the system font.
+        sans: ['"Inter Variable"', 'system-ui', 'sans-serif'],
+      },
       colors: {
         brand: {
           DEFAULT: 'hsl(var(--brand))',

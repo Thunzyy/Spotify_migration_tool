@@ -60,7 +60,8 @@ function transfer(stage: 'running' | 'report'): SavedTransfer {
   );
   const progress: SavedTransfer['progress'] = {};
   plan.steps.forEach((s, i) => {
-    if (stage === 'report' || i === 0) progress[s.id] = { done: s.total, total: s.total, status: 'done' };
+    if (stage === 'report' || i === 0)
+      progress[s.id] = { done: s.total, total: s.total, status: 'done', ...(s.kind === 'liked' ? { failed: 2 } : {}) };
     else if (i === 1) progress[s.id] = { done: Math.floor(s.total * 0.6), total: s.total, status: 'running' };
   });
   const saved: SavedTransfer = { plan, progress, sourceId: source.id, destId: dest.id };
@@ -76,7 +77,7 @@ function transfer(stage: 'running' | 'report'): SavedTransfer {
         status: 'done' as const,
         added: s.kind === 'liked' ? s.total - 41 : s.kind === 'playlist-follow' ? 1 : s.total,
         alreadyThere: s.kind === 'liked' ? 39 : 0,
-        skippedLocal: 0,
+        skippedLocal: s.kind === 'liked' ? 3 : 0,
         failed:
           s.kind === 'liked'
             ? [
@@ -90,6 +91,7 @@ function transfer(stage: 'running' | 'report'): SavedTransfer {
     for (const st of saved.report.steps) {
       saved.report.totals.added += st.added;
       saved.report.totals.alreadyThere += st.alreadyThere;
+      saved.report.totals.skippedLocal += st.skippedLocal;
       saved.report.totals.failed += st.failed.length;
     }
   }

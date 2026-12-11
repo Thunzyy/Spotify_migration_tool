@@ -65,7 +65,7 @@ export function mergeReports(reports: TransferReport[]): TransferReport {
 }
 
 /** A failure a retry can redo: a refused library item, or a step that stopped part way. */
-function isRetryable(s: StepReport, f: StepReport['failed'][number]): boolean {
+export function isRetryable(s: StepReport, f: StepReport['failed'][number]): boolean {
   if (!f.uri) return true; // the step itself failed: it resumes from its position
   if (s.kind === 'playlist-copy') return false; // a playlist track cannot be put back at its place
   // Not found or not available for the account: Spotify will answer the same again.

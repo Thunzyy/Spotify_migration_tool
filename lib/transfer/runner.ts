@@ -22,6 +22,8 @@ export interface StepProgress {
   refused?: number;
   /** Local files of this step are already in a report. */
   localCounted?: boolean;
+  /** Items that could not be copied so far, shown while the transfer runs. */
+  failed?: number;
 }
 
 export type Progress = Record<string /* stepId */, StepProgress>;
@@ -247,6 +249,8 @@ function failure(item: LibraryItem | undefined, error: unknown, uri?: string): F
 
 function reportFailure(ctx: Ctx, stepId: string, sr: StepReport, f: FailedItem) {
   sr.failed.push(f);
+  const entry = ctx.progress[stepId];
+  if (entry) entry.failed = (entry.failed ?? 0) + 1;
   ctx.emit({ type: 'item-failed', stepId, ...f });
 }
 

@@ -220,13 +220,15 @@ describe('library categories', () => {
   it('reports an item that cannot be saved and continues', async () => {
     const dest = new FakeSpotify();
     dest.failUris.set('spotify:album:bad', 403);
-    const { report, events } = await run({
+    const { report, events, last } = await run({
       snap: snapshot({ albums: [lib('album', 'ok2'), lib('album', 'bad'), lib('album', 'ok1')] }),
       selection: { categories: ['albums'], playlistIds: [] },
       dest,
     });
     expect(dest.savedOrder).toEqual(['spotify:album:ok1', 'spotify:album:ok2']);
     expect(report.steps[0].failed).toEqual([{ uri: 'spotify:album:bad', name: 'bad', message: 'Cannot save spotify:album:bad', status: 403 }]);
+    // Visible while the transfer runs, not only in the final report.
+    expect(last.albums.failed).toBe(1);
     expect(events).toContainEqual({ type: 'item-failed', stepId: 'albums', uri: 'spotify:album:bad', name: 'bad', message: 'Cannot save spotify:album:bad', status: 403 });
     expect(report.steps[0].status).toBe('done');
   });

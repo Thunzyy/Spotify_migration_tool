@@ -4,7 +4,7 @@ import { Progress } from '@/components/ui/progress';
 import { Text } from '@/components/ui/text';
 import { useApp, type SavedTransfer } from '@/lib/app-state';
 import { fmt, useI18n, type Dict } from '@/lib/i18n';
-import { overallProgress, retryableCount, stepTitle, stepTotal } from '@/lib/transfer-view';
+import { isRetryable, overallProgress, retryableCount, stepTitle, stepTotal } from '@/lib/transfer-view';
 import type { TransferReport } from '@/lib/transfer/runner';
 import { cn } from '@/lib/utils';
 import { Redirect, useRouter } from 'expo-router';
@@ -139,12 +139,20 @@ function Running({ saved }: { saved: SavedTransfer }) {
                     )}>
                     {stepTitle(step, t)}
                   </Text>
-                  {isDone ? (
+                  {isDone && p.failed ? (
+                    <Text className="text-sm tabular-nums text-muted-foreground">
+                      {t.outOf(stTotal - p.failed, stTotal)}
+                      <Text className="text-sm text-destructive">{`  ·  ${t.toReview(p.failed)}`}</Text>
+                    </Text>
+                  ) : isDone ? (
                     <Text className="text-sm tabular-nums text-primary">
                       {step.kind === 'playlist-follow' ? t.followed : t.doneCount(stTotal)}
                     </Text>
                   ) : isRunning ? (
-                    <Text className="text-sm tabular-nums">{t.outOf(Math.min(p.done, stTotal), stTotal)}</Text>
+                    <Text className="text-sm tabular-nums">
+                      {t.outOf(Math.min(p.done, stTotal), stTotal)}
+                      {p.failed ? <Text className="text-sm text-destructive">{`  ·  ${t.toReview(p.failed)}`}</Text> : null}
+                    </Text>
                   ) : (
                     <Text className="text-sm tabular-nums text-neutral-400">
                       {step.kind === 'playlist-follow' ? t.toFollow : t.toCopy(stTotal)}
@@ -239,11 +247,14 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
   const retryable = retryableCount(report);
   const failed = report.steps.flatMap((s) =>
     s.failed.map((f) => ({
+      retry: isRetryable(s, f),
       name: f.name ?? stepTitle(s, t),
       reason: itemReason(f, t),
       where: [f.by, f.name ? stepTitle(s, t) : undefined].filter(Boolean).join('  ·  '),
     }))
   );
+  // Failures a retry can fix first: they are what the main button acts on.
+  failed.sort((a, b) => Number(b.retry) - Number(a.retry));
 
   return (
     <Screen
@@ -285,9 +296,12 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
             <List>
               {failed.slice(0, 200).map((f, i) => (
                 <View key={i} className={cn('gap-0.5 px-4 py-2.5 sm:px-5', i > 0 && 'border-t border-border')}>
-                  <Text className="text-[15px]" numberOfLines={1}>
-                    {f.name}
-                  </Text>
+                  <View className="flex-row items-center gap-3">
+                    <Text className="min-w-0 flex-1 text-[15px]" numberOfLines={1}>
+                      {f.name}
+                    </Text>
+                    {f.retry && retryable ? <Text className="text-sm text-primary">{t.canRetry}</Text> : null}
+                  </View>
                   <Text className="text-sm text-muted-foreground" numberOfLines={1}>
                     <Text className="text-sm text-foreground/80">{f.reason}</Text>
                     {f.where ? `  ·  ${f.where}` : ''}
@@ -296,6 +310,9 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
               ))}
             </List>
           </View>
+        ) : null}
+        {report.totals.skippedLocal ? (
+          <Text className="-mt-2 text-sm text-muted-foreground">{t.localSkipped(report.totals.skippedLocal)}</Text>
         ) : null}
 
         <List>

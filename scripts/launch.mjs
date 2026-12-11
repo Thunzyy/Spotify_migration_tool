@@ -44,7 +44,7 @@ if (!fs.existsSync(stamp) || mtime(lock) > mtime(stamp)) {
 }
 
 // 2. Build
-const sources = ['app', 'components', 'lib', 'assets'].map((d) => newestIn(path.join(root, d)));
+const sources = ['app', 'components', 'lib', 'assets', 'public'].map((d) => newestIn(path.join(root, d)));
 const configs = ['app.json', 'global.css', 'tailwind.config.js', 'package-lock.json'].map((f) => mtime(path.join(root, f)));
 const built = mtime(path.join(dist, 'index.html'));
 if (!built || Math.max(...sources, ...configs) > built) {
