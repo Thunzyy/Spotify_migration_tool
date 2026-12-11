@@ -72,21 +72,32 @@ def index():
     source_connected = source_auth.validate_token(source_auth.cache_handler.get_cached_token())
     dest_connected = dest_auth.validate_token(dest_auth.cache_handler.get_cached_token())
     
+    errors = {}
+
+    def describe(e):
+        if getattr(e, 'http_status', None) == 403:
+            return ("Spotify refused this account (403). In the Spotify Dashboard, open your app > "
+                    "Settings > User Management and add this account's name and email. "
+                    "The app owner also needs Spotify Premium.")
+        return f"Spotify error: {e}"
+
     source_info = {}
     if source_connected:
         try:
             sp = Spotify(auth_manager=source_auth)
             source_info = sp.me()
-        except:
+        except Exception as e:
             source_connected = False
+            errors['source'] = describe(e)
 
     dest_info = {}
     if dest_connected:
         try:
             sp = Spotify(auth_manager=dest_auth)
             dest_info = sp.me()
-        except:
+        except Exception as e:
             dest_connected = False
+            errors['dest'] = describe(e)
 
     source_playlists = []
     if source_connected:
@@ -104,7 +115,8 @@ def index():
     return render_template('index.html', 
                          source=source_info if source_connected else None,
                          dest=dest_info if dest_connected else None,
-                         source_playlists=source_playlists)
+                         source_playlists=source_playlists,
+                         errors=errors)
 
 @app.route('/login/<role>')
 def login(role):

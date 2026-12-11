@@ -542,3 +542,10 @@ code {
     text-transform: uppercase;
     letter-spacing: 0.05em;
 }
+
+.card-error {
+    margin-top: 12px;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: #ff8080;
+}
