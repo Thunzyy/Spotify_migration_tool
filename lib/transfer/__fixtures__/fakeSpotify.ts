@@ -31,6 +31,10 @@ export class FakeSpotify implements SpotifyClient {
   failUris = new Map<string, number>();
   /** Throw this (non API) error on the next write, once. */
   nextWriteError?: Error;
+  /** Make POST /playlists/{id}/items fail for chunks containing one of these URIs (uri -> status). */
+  failAddUris = new Map<string, number>();
+  /** Apply the next playlist add, then fail it with this status (a lost response). */
+  nextAddAppliedThenFails?: number;
   /** Called before every write; lets tests abort in the middle. */
   beforeWrite?: (call: Call) => void;
 
@@ -49,6 +53,9 @@ export class FakeSpotify implements SpotifyClient {
       if (uris.length > 40) throw new SpotifyApiError(400, 'Too many ids');
       return uris.map((u) => this.saved.has(u)) as T;
     }
+    const own = /^playlists\/([^/]+)\/items$/.exec(path);
+    const mine = own && this.playlists.find((p) => p.id === own[1]);
+    if (mine) return { items: [], total: mine.uris.length, next: null } as T;
     const key = query?.after !== undefined ? `${path}?after=${query.after}` : path;
     if (!(key in this.pages)) throw new SpotifyApiError(404, `No page for ${key}`);
     return this.pages[key] as T;
@@ -96,7 +103,16 @@ export class FakeSpotify implements SpotifyClient {
         pl = { id: m[1], name: '', public: false, uris: [] };
         this.playlists.push(pl);
       }
+      for (const uri of body.uris as string[]) {
+        const status = this.failAddUris.get(uri);
+        if (status) throw new SpotifyApiError(status, `Cannot add ${uri}`);
+      }
       pl.uris.push(...body.uris);
+      if (this.nextAddAppliedThenFails) {
+        const status = this.nextAddAppliedThenFails;
+        this.nextAddAppliedThenFails = undefined;
+        throw new SpotifyApiError(status, 'Bad gateway');
+      }
       return { snapshot_id: 'x' } as T;
     }
     throw new SpotifyApiError(404, `Unknown POST ${path}`);

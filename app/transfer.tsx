@@ -4,7 +4,7 @@ import { Progress } from '@/components/ui/progress';
 import { Text } from '@/components/ui/text';
 import { useApp, type SavedTransfer } from '@/lib/app-state';
 import { fmt, useI18n } from '@/lib/i18n';
-import { overallProgress, stepTitle, stepTotal } from '@/lib/transfer-view';
+import { overallProgress, retryableCount, stepTitle, stepTotal } from '@/lib/transfer-view';
 import type { TransferReport } from '@/lib/transfer/runner';
 import { cn } from '@/lib/utils';
 import { Redirect, useRouter } from 'expo-router';
@@ -53,6 +53,19 @@ function Running({ saved }: { saved: SavedTransfer }) {
   const percent = total ? Math.floor((done / total) * 100) : 100;
   const waitMin = app.run.waitUntil && app.run.waitUntil > now ? Math.ceil((app.run.waitUntil - now) / 60_000) : 0;
   const remaining = useRemainingMinutes(running, done, total, now);
+  const stopping = app.run.phase === 'stopping';
+  const errorText =
+    app.run.error === 'accounts'
+      ? t.runAccounts
+      : app.run.error === 'expired'
+        ? t.sessionExpired
+        : app.run.error === 'limit'
+          ? t.runLimit
+          : app.run.error === 'network'
+            ? t.networkError
+            : stopping
+              ? t.stopping
+              : null;
 
   return (
     <Screen
@@ -68,11 +81,16 @@ function Running({ saved }: { saved: SavedTransfer }) {
             </Button>
           </View>
         ) : (
-          <View className="flex-row justify-end gap-2">
+          <View className="flex-row items-center justify-end gap-2">
+            {errorText ? (
+              <Text className={cn('flex-1 text-sm', app.run.error ? 'text-destructive' : 'text-muted-foreground')}>
+                {errorText}
+              </Text>
+            ) : null}
             <Button size="lg" variant="ghost" onPress={() => router.replace('/')}>
               <Text>{t.back}</Text>
             </Button>
-            <Button size="lg" onPress={app.resume}>
+            <Button size="lg" disabled={stopping} onPress={app.resume}>
               <Text>{t.resume}</Text>
             </Button>
           </View>
@@ -159,6 +177,7 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
   const { t } = useI18n();
   const app = useApp();
   const router = useRouter();
+  const retryable = retryableCount(report);
   const failed = report.steps.flatMap((s) =>
     s.failed.map((f) => ({
       name: f.name ?? stepTitle(s, t),
@@ -198,9 +217,11 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
           <View className="gap-2">
             <View className="min-h-10 flex-row items-center justify-between gap-4">
               <Text className="text-[15px] font-medium">{t.notTransferred}</Text>
-              <Button size="sm" variant="outline" className="h-9" onPress={() => app.start(saved.plan)}>
-                <Text>{t.retryFailed(failed.length)}</Text>
-              </Button>
+              {retryable ? (
+                <Button size="sm" variant="outline" className="h-9" onPress={app.retry}>
+                  <Text>{t.retryFailed(retryable)}</Text>
+                </Button>
+              ) : null}
             </View>
             <List>
               {failed.slice(0, 200).map((f, i) => (

@@ -38,6 +38,7 @@ export default function HomeScreen() {
   const playlists = app.library.playlists;
   const interrupted = app.transfer && !app.transfer.report ? overallProgress(app.transfer) : null;
   const choosing = source.status === 'ready' && !sameAccount;
+  const stillLoading = app.categories.some((c) => app.library[c as LibraryKey] === undefined && !app.library.failed.includes(c as LibraryKey));
 
   const count = (c: Category): React.ReactNode => {
     const key = c as LibraryKey;
@@ -68,7 +69,9 @@ export default function HomeScreen() {
                 ? t.connected([source, dest].filter((a) => a.status === 'ready').length)
                 : selectedCount
                   ? t.selectedItems(selectedCount)
-                  : t.nothingSelected}
+                  : stillLoading
+                    ? t.loading
+                    : t.nothingSelected}
           </Text>
           <Button size="lg" disabled={!bothReady || !selectedCount} onPress={() => router.push('/review')}>
             <Text>{t.review}</Text>

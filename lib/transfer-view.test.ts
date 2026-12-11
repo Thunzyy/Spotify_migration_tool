@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeReports, overallProgress } from './transfer-view';
+import { mergeReports, overallProgress, prepareRetry, retryableCount } from './transfer-view';
 import type { TransferReport } from './transfer/runner';
 
 const step = (added: number, failed = 0) => ({
@@ -48,5 +48,73 @@ describe('overallProgress', () => {
       destId: 'b',
     });
     expect(p).toEqual({ done: 11, total: 14 });
+  });
+});
+
+describe('prepareRetry', () => {
+  const plan = {
+    version: 1 as const,
+    createdAt: '',
+    sourceUserId: 'u',
+    steps: [
+      {
+        id: 'liked',
+        kind: 'liked' as const,
+        label: {},
+        total: 3,
+        items: ['a', 'b', 'c'].map((id) => ({ uri: `spotify:track:${id}`, id, name: id })),
+      },
+      { id: 'playlist:p', kind: 'playlist-copy' as const, label: { name: 'P' }, total: 5, playlist: {} as never },
+      { id: 'albums', kind: 'albums' as const, label: {}, total: 1, items: [{ uri: 'spotify:album:x', id: 'x', name: 'x' }] },
+    ],
+  };
+  const finished: TransferReport = {
+    startedAt: 's',
+    finishedAt: 'f',
+    stopped: false,
+    steps: [
+      { stepId: 'liked', kind: 'liked', label: {}, status: 'done', added: 2, alreadyThere: 0, skippedLocal: 0, failed: [{ uri: 'spotify:track:b', name: 'b', message: 'no' }] },
+      { stepId: 'playlist:p', kind: 'playlist-copy', label: { name: 'P' }, status: 'failed', added: 2, alreadyThere: 0, skippedLocal: 0, failed: [{ message: 'Server error' }] },
+      { stepId: 'albums', kind: 'albums', label: {}, status: 'done', added: 1, alreadyThere: 0, skippedLocal: 0, failed: [] },
+    ],
+    totals: { added: 5, alreadyThere: 0, skippedLocal: 0, failed: 2 },
+  };
+  const saved = {
+    plan,
+    sourceId: 'a',
+    destId: 'b',
+    report: finished,
+    progress: {
+      liked: { done: 3, total: 3, status: 'done' as const },
+      'playlist:p': { done: 2, total: 5, status: 'failed' as const, destPlaylistId: 'd1' },
+      albums: { done: 1, total: 1, status: 'done' as const },
+    },
+  };
+
+  it('counts what a retry can redo', () => {
+    expect(retryableCount(finished)).toBe(2);
+  });
+
+  it('retries only the refused items and the stopped step, keeping the playlist copy', () => {
+    const next = prepareRetry(saved)!;
+    expect(next.report).toBeUndefined();
+    const liked = next.plan.steps.find((s) => s.id === 'liked')!;
+    expect(liked.total).toBe(1);
+    expect((liked as { items: { uri: string }[] }).items.map((i) => i.uri)).toEqual(['spotify:track:b']);
+    expect(next.progress.liked).toEqual({ done: 0, total: 1, status: 'pending' });
+    expect(next.progress['playlist:p']).toEqual({ done: 2, total: 5, status: 'pending', destPlaylistId: 'd1' });
+    expect(next.progress.albums.status).toBe('done');
+    // The finished run becomes history without the failures being retried.
+    expect(next.earlier).toHaveLength(1);
+    expect(next.earlier![0].totals).toEqual({ added: 5, alreadyThere: 0, skippedLocal: 0, failed: 0 });
+  });
+
+  it('keeps failed playlist tracks as failures, since they cannot be put back in place', () => {
+    const withTrackFailure: TransferReport = {
+      ...finished,
+      steps: [{ ...finished.steps[1], status: 'done', failed: [{ uri: 'spotify:track:z', message: 'no' }] }],
+    };
+    expect(retryableCount(withTrackFailure)).toBe(0);
+    expect(prepareRetry({ ...saved, report: withTrackFailure })).toBeNull();
   });
 });

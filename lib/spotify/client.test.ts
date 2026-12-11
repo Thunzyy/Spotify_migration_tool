@@ -100,6 +100,22 @@ describe('createSpotifyClient', () => {
     expect(sleep.mock.calls.map((c) => c[0])).toEqual([500, 1000, 2000]);
   });
 
+  it('does not resend a POST after a server error, since Spotify may have applied it', async () => {
+    const { client, fetchImpl } = setup([response(502), response(201, { snapshot_id: 'x' })]);
+    const err = await rejection(client.post('playlists/p/items', { body: { uris: ['a'] } }));
+    expect(err.status).toBe(502);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not resend a POST after a network error', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError('Network request failed');
+    });
+    const client = createSpotifyClient({ getToken: async () => 't', fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async () => {} });
+    await expect(client.post('me/playlists', { body: { name: 'x' } })).rejects.toThrow('Network request failed');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('recovers when a server error clears up', async () => {
     const { client } = setup([response(500), response(200, [true])]);
     await expect(client.get('me/library/contains', { uris: 'x' })).resolves.toEqual([true]);

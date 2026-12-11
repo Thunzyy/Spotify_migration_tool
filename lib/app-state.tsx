@@ -21,7 +21,7 @@ import {
 import { buildPlan, type Category, type SourceSnapshot, type TransferPlan } from '@/lib/transfer/plan';
 import { runTransfer, type Progress, type TransferReport } from '@/lib/transfer/runner';
 import { newReadStats, type LibraryItem, type PlaylistSummary, type Profile, type SkippedItem } from '@/lib/transfer/types';
-import { mergeReports } from '@/lib/transfer-view';
+import { mergeReports, prepareRetry } from '@/lib/transfer-view';
 import * as React from 'react';
 
 export type AccountError = 'refused' | 'expired' | 'network' | 'login';
@@ -53,8 +53,12 @@ export type SavedTransfer = {
   destId: string;
 };
 
+export type RunError = 'accounts' | 'network' | 'expired' | 'limit';
 export type RunState = {
-  phase: 'idle' | 'running' | 'paused' | 'finished';
+  /** 'stopping': pause was asked, the request in flight is settling. */
+  phase: 'idle' | 'running' | 'stopping' | 'paused' | 'finished';
+  /** Why the run stopped on its own. */
+  error?: RunError;
   current?: string;
   /** Spotify asked to slow down: epoch ms when requests resume. */
   waitUntil?: number;
@@ -83,6 +87,8 @@ type Actions = {
   start: (plan: TransferPlan) => void;
   pause: () => void;
   resume: () => void;
+  /** Redo what failed in a finished transfer. */
+  retry: () => void;
   discard: () => Promise<void>;
 };
 
@@ -91,7 +97,16 @@ export type AppContextValue = State & Actions & { selectedPlaylistIds: string[] 
 const AppContext = React.createContext<AppContextValue | null>(null);
 
 const ALL_CATEGORIES: Category[] = ['liked', 'playlists', 'albums', 'shows', 'episodes', 'artists'];
+const KEYS: Record<LibraryKey, true> = { liked: true, playlists: true, albums: true, shows: true, episodes: true, artists: true };
 const EMPTY_ACCOUNTS: Record<Role, Account> = { source: { status: 'empty' }, dest: { status: 'empty' } };
+
+type ActiveRun = { controller: AbortController; done: Promise<void>; timer: ReturnType<typeof setTimeout> | null };
+
+function haltError(status?: number): RunError {
+  if (status === 401) return 'expired';
+  if (status === 429) return 'limit';
+  return 'network';
+}
 
 export function classifyError(e: unknown): AccountError {
   if (e instanceof SpotifyApiError && e.status === 403) return 'refused';
@@ -120,7 +135,12 @@ export function AppProvider({
     ...initial,
   }));
   const fixed = initial != null;
-  const abortRef = React.useRef<AbortController | null>(null);
+  const runRef = React.useRef<ActiveRun | null>(null);
+  /** A discarded run that may still have a request in flight. */
+  const drainingRef = React.useRef<ActiveRun | null>(null);
+  const transferRef = React.useRef<SavedTransfer | null>(state.transfer);
+  const stateRef = React.useRef(state);
+  stateRef.current = state;
 
   const patch = React.useCallback((p: Partial<State> | ((s: State) => Partial<State>)) => {
     setState((s) => ({ ...s, ...(typeof p === 'function' ? p(s) : p) }));
@@ -197,6 +217,7 @@ export function AppProvider({
         loadJSON<string>('clientId'),
         loadJSON<SavedTransfer>('transfer'),
       ]);
+      transferRef.current = transfer;
       patch({
         clientId: clientId ?? process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID ?? null,
         transfer,
@@ -212,27 +233,54 @@ export function AppProvider({
 
   const persistTransfer = React.useCallback(
     (next: SavedTransfer | null) => {
+      transferRef.current = next;
       patch({ transfer: next });
       if (fixed) return;
-      if (next) saveJSON('transfer', next);
-      else remove('transfer');
+      // Storage can refuse (quota): the run goes on, only resuming after a reload is lost.
+      (next ? saveJSON('transfer', next) : remove('transfer')).catch(() => undefined);
     },
     [fixed, patch]
   );
 
+  /** Stops the current run, if any, and waits for its last request to settle. */
+  const stopRun = React.useCallback(async () => {
+    for (const run of [runRef.current, drainingRef.current]) {
+      if (!run) continue;
+      run.controller.abort();
+      await run.done;
+    }
+    drainingRef.current = null;
+  }, []);
+
   const execute = React.useCallback(
-    async (saved: SavedTransfer) => {
+    async (getSaved: () => SavedTransfer | null) => {
       if (!clients) return;
+      // Never two runs writing at once: the previous one finishes its request first.
+      await stopRun();
+      const saved = getSaved();
+      if (!saved) return;
+      const { source, dest } = stateRef.current.accounts;
+      if (
+        source.profile?.id !== saved.sourceId ||
+        dest.profile?.id !== saved.destId ||
+        saved.sourceId === saved.destId
+      ) {
+        patch({ run: { phase: 'paused', error: 'accounts' } });
+        return;
+      }
+
       const controller = new AbortController();
-      abortRef.current = controller;
+      let settle!: () => void;
+      const run: ActiveRun = { controller, done: new Promise<void>((r) => (settle = r)), timer: null };
+      runRef.current = run;
+      // Discard or a newer run makes this one stale: it then writes nothing more to the state.
+      const live = () => runRef.current === run;
       let latest = saved;
-      let saveTimer: ReturnType<typeof setTimeout> | null = null;
       let lastRender = 0;
-      // One write per item would mean thousands of writes: batch them.
       const flush = () => {
-        if (saveTimer) clearTimeout(saveTimer);
-        saveTimer = null;
-        persistTransfer(latest);
+        if (run.timer) clearTimeout(run.timer);
+        run.timer = null;
+        if (live()) persistTransfer(latest);
       };
       patch({ run: { phase: 'running' } });
       try {
@@ -243,11 +291,17 @@ export function AppProvider({
           progress: saved.progress,
           signal: controller.signal,
           onProgress: (progress) => {
+            // A playlist just created must be saved at once, or a reload would create it again.
+            const created = Object.entries(progress).some(
+              ([id, p]) => p.destPlaylistId && p.destPlaylistId !== latest.progress[id]?.destPlaylistId
+            );
             latest = { ...latest, progress };
-            saveTimer ??= setTimeout(flush, 1000);
+            if (created) flush();
+            // Otherwise one write per item would mean thousands of writes: batch them.
+            else run.timer ??= setTimeout(flush, 1000);
           },
           onEvent: (e) => {
-            if (e.type !== 'step-progress') return;
+            if (e.type !== 'step-progress' || !live() || controller.signal.aborted) return;
             const now = Date.now();
             if (now - lastRender < 200 && e.done < e.total) return;
             lastRender = now;
@@ -257,23 +311,28 @@ export function AppProvider({
             }));
           },
         });
-        if (report.stopped || controller.signal.aborted) {
+        if (!live()) return;
+        if (report.stopped) {
           latest = { ...latest, earlier: [...(latest.earlier ?? []), report] };
           flush();
-          patch({ run: { phase: 'paused' } });
+          patch({ run: { phase: 'paused', error: report.halted ? haltError(report.halted.status) : undefined } });
         } else {
           latest = { ...latest, report: mergeReports([...(latest.earlier ?? []), report]) };
           flush();
           patch({ run: { phase: 'finished' } });
         }
       } catch {
-        flush();
-        patch({ run: { phase: 'paused' } });
+        if (live()) {
+          flush();
+          patch({ run: { phase: 'paused', error: 'network' } });
+        }
       } finally {
-        abortRef.current = null;
+        if (run.timer) clearTimeout(run.timer);
+        if (runRef.current === run) runRef.current = null;
+        settle();
       }
     },
-    [clients, patch, persistTransfer]
+    [clients, patch, persistTransfer, stopRun]
   );
 
   const selectedPlaylistIds = React.useMemo(
@@ -283,6 +342,8 @@ export function AppProvider({
 
   const actions: Actions = {
     setClientId: async (id) => {
+      // Logins belong to an app: a new Client ID needs new logins.
+      if (id !== state.clientId) await Promise.all([clearSession('source'), clearSession('dest')]);
       if (id) await saveJSON('clientId', id);
       else await remove('clientId');
       patch({ clientId: id, accounts: EMPTY_ACCOUNTS, library: { failed: [] } });
@@ -319,6 +380,9 @@ export function AppProvider({
       const { library, accounts } = state;
       const profile = accounts.source.profile;
       if (!profile) return null;
+      // A category still loading, or that failed to load, would silently copy nothing.
+      const needed: LibraryKey[] = state.categories.filter((c): c is LibraryKey => c in KEYS);
+      if (needed.some((k) => library[k] === undefined || library.failed.includes(k))) return null;
       const snapshot: SourceSnapshot = {
         profile,
         liked: library.liked ?? [],
@@ -341,18 +405,36 @@ export function AppProvider({
         sourceId: state.accounts.source.profile?.id ?? '',
         destId: state.accounts.dest.profile?.id ?? '',
       };
-      persistTransfer(saved);
-      if (!fixed) execute(saved);
+      if (fixed) return persistTransfer(saved);
+      execute(() => {
+        persistTransfer(saved);
+        return saved;
+      });
     },
     pause: () => {
-      abortRef.current?.abort();
-      patch({ run: { phase: 'paused' } });
+      if (!runRef.current) return patch({ run: { phase: 'paused' } });
+      runRef.current.controller.abort();
+      patch((s) => ({ run: { ...s.run, phase: 'stopping' } }));
     },
     resume: () => {
-      if (state.transfer && !fixed) execute(state.transfer);
+      if (!fixed) execute(() => transferRef.current);
+    },
+    retry: () => {
+      if (fixed) return;
+      execute(() => {
+        const next = transferRef.current && prepareRetry(transferRef.current);
+        if (next) persistTransfer(next);
+        return next;
+      });
     },
     discard: async () => {
-      abortRef.current?.abort();
+      const run = runRef.current;
+      runRef.current = null; // the stopped run then saves nothing over the discard
+      drainingRef.current = run;
+      if (run) {
+        if (run.timer) clearTimeout(run.timer);
+        run.controller.abort();
+      }
       persistTransfer(null);
       patch({ run: { phase: 'idle' } });
     },

@@ -83,6 +83,8 @@ export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
     const url = buildUrl(path, query);
     let rateLimitTries = 0;
     let serverRetries = 0;
+    // A POST that failed may still have been applied (new playlist, added tracks): never resend it blindly.
+    const canResend = method !== 'POST';
     let refreshed = false;
     let forceRefresh = false;
 
@@ -101,7 +103,7 @@ export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
         });
       } catch (err) {
         // Network failure: same backoff as server errors, then give up.
-        if (serverRetries < SERVER_ERROR_BACKOFF_MS.length) {
+        if (canResend && serverRetries < SERVER_ERROR_BACKOFF_MS.length) {
           await sleep(SERVER_ERROR_BACKOFF_MS[serverRetries++]);
           continue;
         }
@@ -120,7 +122,7 @@ export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
       }
 
       if (res.status >= 500) {
-        if (serverRetries < SERVER_ERROR_BACKOFF_MS.length) {
+        if (canResend && serverRetries < SERVER_ERROR_BACKOFF_MS.length) {
           await sleep(SERVER_ERROR_BACKOFF_MS[serverRetries++]);
           continue;
         }

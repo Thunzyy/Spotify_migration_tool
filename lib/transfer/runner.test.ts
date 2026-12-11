@@ -231,17 +231,32 @@ describe('library categories', () => {
     expect(report.steps[0].status).toBe('done');
   });
 
-  it('marks a step failed on a network error and moves on to the next one', async () => {
+  it('stops the whole transfer on a network error so it can resume later', async () => {
     const dest = new FakeSpotify();
     dest.nextWriteError = new TypeError('Network request failed');
+    const { report, last, events } = await run({
+      snap: snapshot({ albums: [lib('album', 'a')], shows: [lib('show', 's')] }),
+      selection: { categories: ['albums', 'shows'], playlistIds: [] },
+      dest,
+    });
+    expect(report.stopped).toBe(true);
+    expect(report.halted).toEqual({ message: 'Network request failed' });
+    expect(last.albums).toMatchObject({ status: 'running', done: 0 });
+    expect(last.shows).toMatchObject({ status: 'pending', done: 0 });
+    expect(report.totals.failed).toBe(0);
+    expect(events.at(-1)).toEqual({ type: 'stopped' });
+  });
+
+  it('stops on an expired session instead of failing every step', async () => {
+    const dest = new FakeSpotify();
+    dest.nextWriteError = new SpotifyApiError(401, 'Token expired');
     const { report, last } = await run({
       snap: snapshot({ albums: [lib('album', 'a')], shows: [lib('show', 's')] }),
       selection: { categories: ['albums', 'shows'], playlistIds: [] },
       dest,
     });
-    expect(last.albums).toMatchObject({ status: 'failed', done: 0 });
-    expect(last.shows).toMatchObject({ status: 'done', done: 1 });
-    expect(report.steps[0].failed).toEqual([{ message: 'Network request failed' }]);
+    expect(report.halted).toEqual({ message: 'Token expired', status: 401 });
+    expect(last.shows.status).toBe('pending');
   });
 });
 
@@ -305,6 +320,38 @@ describe('playlists', () => {
     expect(last['playlist:big']).toEqual({ done: 250, total: 250, status: 'done', destPlaylistId: 'new1' });
   });
 
+  it('does not add a chunk twice when Spotify applied it but the answer was lost', async () => {
+    const entries = Array.from({ length: 150 }, (_, i) => trackEntry(`t${i}`, ''));
+    const src = new FakeSpotify({ 'playlists/big/items': page(entries) });
+    const dest = new FakeSpotify();
+    dest.nextAddAppliedThenFails = 502;
+    const { report } = await run({
+      snap: snapshot({ playlists: [pl('big')] }),
+      selection: { categories: ['playlists'], playlistIds: ['big'] },
+      source: src,
+      dest,
+    });
+    expect(dest.playlists[0].uris).toEqual(entries.map((_, i) => `spotify:track:t${i}`));
+    expect(report.steps[0].added).toBe(150);
+    expect(report.totals.failed).toBe(0);
+  });
+
+  it('isolates one refused track instead of losing its whole chunk', async () => {
+    const entries = Array.from({ length: 5 }, (_, i) => trackEntry(`t${i}`, ''));
+    const src = new FakeSpotify({ 'playlists/p/items': page(entries) });
+    const dest = new FakeSpotify();
+    dest.failAddUris.set('spotify:track:t2', 400);
+    const { report } = await run({
+      snap: snapshot({ playlists: [pl('p')] }),
+      selection: { categories: ['playlists'], playlistIds: ['p'] },
+      source: src,
+      dest,
+    });
+    expect(dest.playlists[0].uris).toEqual(['t0', 't1', 't3', 't4'].map((id) => `spotify:track:${id}`));
+    expect(report.steps[0].added).toBe(4);
+    expect(report.steps[0].failed).toEqual([{ uri: 'spotify:track:t2', message: 'Cannot add spotify:track:t2' }]);
+  });
+
   it('still creates an empty playlist', async () => {
     const src = new FakeSpotify({ 'playlists/empty/items': page([]) });
     const { dest, report } = await run({
@@ -327,7 +374,40 @@ describe('playlists', () => {
   });
 });
 
+/** A destination account that already owns playlist `id` with the first n tracks t0..t{n-1}. */
+function withPlaylist(id: string, n: number) {
+  const dest = new FakeSpotify();
+  dest.playlists.push({ id, name: 'copy', public: false, uris: Array.from({ length: n }, (_, i) => `spotify:track:t${i}`) });
+  return dest;
+}
+
 describe('resume', () => {
+  it('trusts the destination playlist over a saved position that is behind', async () => {
+    const entries = Array.from({ length: 250 }, (_, i) => trackEntry(`t${i}`, ''));
+    const src = new FakeSpotify({ 'playlists/big/items': page(entries) });
+    const dest = withPlaylist('existing', 200);
+    await run({
+      snap: snapshot({ playlists: [pl('big', 'me', { trackCount: 250 })] }),
+      selection: { categories: ['playlists'], playlistIds: ['big'] },
+      source: src,
+      dest,
+      progress: { 'playlist:big': { done: 100, total: 250, status: 'running', destPlaylistId: 'existing' } },
+    });
+    expect(dest.playlists[0].uris).toEqual(entries.map((_, i) => `spotify:track:t${i}`));
+  });
+
+  it('does not count local files twice when a playlist resumes', async () => {
+    const src = new FakeSpotify({ 'playlists/p/items': page([trackEntry('t0', ''), trackEntry('loc', '', { local: true })]) });
+    const { report } = await run({
+      snap: snapshot({ playlists: [pl('p')] }),
+      selection: { categories: ['playlists'], playlistIds: ['p'] },
+      source: src,
+      dest: withPlaylist('existing', 0),
+      progress: { 'playlist:p': { done: 0, total: 1, status: 'running', destPlaylistId: 'existing' } },
+    });
+    expect(report.steps[0].skippedLocal).toBe(0);
+  });
+
   it('continues an interrupted playlist without creating it again', async () => {
     const entries = Array.from({ length: 250 }, (_, i) => trackEntry(`t${i}`, ''));
     const src = new FakeSpotify({ 'playlists/big/items': page(entries) });
@@ -335,6 +415,7 @@ describe('resume', () => {
       snap: snapshot({ playlists: [pl('big', 'me', { trackCount: 250 })] }),
       selection: { categories: ['playlists'], playlistIds: ['big'] },
       source: src,
+      dest: withPlaylist('existing', 100),
       progress: { 'playlist:big': { done: 100, total: 250, status: 'running', destPlaylistId: 'existing' } },
     });
     expect(dest.writes().some((c) => c.path === 'me/playlists')).toBe(false);
