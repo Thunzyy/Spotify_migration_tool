@@ -12,6 +12,7 @@ const tile = (a: string, b: string) =>
 
 // Spotify no longer returns the email: the ID tells the accounts apart.
 const source: Profile = { id: '31k7xq2mfa5oz3nbpcg6tw4qy', displayName: 'Lucas', imageUrl: tile('#1f6f4a', '#2fbf71') };
+const SOURCE_COUNTS = { liked: 2850, playlists: 7, albums: 132, artists: 76 };
 const dest: Profile = { id: '31dv4h7wqk2pm9zr0tlaq8vbx', displayName: 'Lucas' };
 
 function items(prefix: string, n: number, names: string[]): LibraryItem[] {
@@ -67,7 +68,10 @@ const library = {
 const ready = {
   ready: true,
   clientId: '0f3a9c1e7b2d4c6a8e5f1b3d7a9c2e40',
-  accounts: { source: { status: 'ready' as const, profile: source }, dest: { status: 'ready' as const, profile: dest } },
+  accounts: {
+    source: { status: 'ready' as const, profile: source, counts: SOURCE_COUNTS },
+    dest: { status: 'ready' as const, profile: dest, counts: { liked: 0, playlists: 0, albums: 0, artists: 0 } },
+  },
   library,
 };
 
@@ -148,7 +152,7 @@ export function fixtureFromUrl(): Partial<State> | undefined {
     case 'loading':
       return {
         ...ready,
-        accounts: { source: { status: 'ready', profile: source }, dest: { status: 'empty' } },
+        accounts: { source: { status: 'ready', profile: source, counts: SOURCE_COUNTS }, dest: { status: 'empty' } },
         library: { playlists: library.playlists, failed: [] },
       };
     case 'refused':
@@ -158,7 +162,7 @@ export function fixtureFromUrl(): Partial<State> | undefined {
         accounts: { source: { status: 'error', error: 'refused' }, dest: { status: 'ready', profile: dest } },
       };
     case 'same':
-      return { ...ready, accounts: { source: ready.accounts.source, dest: { status: 'ready', profile: source } } };
+      return { ...ready, accounts: { source: ready.accounts.source, dest: { status: 'ready', profile: source, counts: SOURCE_COUNTS } } };
     case 'ready':
       return ready;
     case 'running':

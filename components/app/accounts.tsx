@@ -4,7 +4,7 @@ import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { useApp, type Account } from '@/lib/app-state';
-import { useI18n } from '@/lib/i18n';
+import { fmt, useI18n } from '@/lib/i18n';
 import type { Role } from '@/lib/spotify/auth';
 import { cn } from '@/lib/utils';
 import { ArrowDown, ArrowRight, UserRound } from 'lucide-react-native';
@@ -36,6 +36,40 @@ export function Accounts() {
         <Icon as={ArrowDown} className="size-6 text-muted-foreground sm:hidden" />
       </View>
       <AccountCard role="dest" account={dest} primary={next === 'dest'} conflict={sameAccount} hint={next === 'dest'} />
+    </View>
+  );
+}
+
+/** Liked songs, playlists, albums and artists of the account, side by side. */
+function Counts({ account }: { account: Account }) {
+  const { t } = useI18n();
+  const c = account.counts;
+  if (!c) {
+    return (
+      <View className="w-full flex-row justify-center gap-3">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-9 w-14" />
+        ))}
+      </View>
+    );
+  }
+  const stats = (
+    [
+      [c.liked, t.statLiked],
+      [c.playlists, t.statPlaylists],
+      [c.albums, t.statAlbums],
+      [c.artists, t.statArtists],
+    ] as const
+  ).filter(([n]) => n !== undefined) as [number, (n: number) => string][];
+  if (!stats.length) return null;
+  return (
+    <View className="w-full flex-row flex-wrap justify-center gap-x-4 gap-y-2">
+      {stats.map(([n, label]) => (
+        <View key={label(2)} className="items-center">
+          <Text className="text-base font-semibold tabular-nums">{fmt(n)}</Text>
+          <Text className="text-xs text-muted-foreground">{label(n)}</Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -105,6 +139,7 @@ function AccountCard({
               {account.profile!.email ?? t.spotifyId(account.profile!.id)}
             </Text>
           </View>
+          <Counts account={account} />
           {conflict ? (
             <View className="items-center gap-3">
               <Text className="text-center text-sm font-medium text-destructive">{t.sameAccount}</Text>

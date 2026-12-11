@@ -97,6 +97,37 @@ export async function fetchProfile(c: SpotifyClient): Promise<Profile> {
 // --- Liked songs ------------------------------------------------------------
 
 /** Liked tracks newest first (Spotify order); local files are skipped and counted in `stats`. */
+/** How much an account holds, read from the `total` of one-item pages. A part that cannot be read is left out. */
+export interface LibraryCounts {
+  liked?: number;
+  playlists?: number;
+  albums?: number;
+  artists?: number;
+}
+
+export async function fetchLibraryCounts(c: SpotifyClient): Promise<LibraryCounts> {
+  const total = (path: string, query: Record<string, string | number> = {}) =>
+    c.get<{ total?: number | null }>(path, { limit: 1, ...query }).then(
+      (p) => (typeof p.total === 'number' ? p.total : undefined),
+      () => undefined,
+    );
+  const [liked, playlists, albums, artists] = await Promise.all([
+    total('me/tracks'),
+    total('me/playlists'),
+    total('me/albums'),
+    c.get<{ artists?: { total?: number | null } }>('me/following', { type: 'artist', limit: 1 }).then(
+      (p) => (typeof p.artists?.total === 'number' ? p.artists.total : undefined),
+      () => undefined,
+    ),
+  ]);
+  const counts: LibraryCounts = {};
+  if (liked !== undefined) counts.liked = liked;
+  if (playlists !== undefined) counts.playlists = playlists;
+  if (albums !== undefined) counts.albums = albums;
+  if (artists !== undefined) counts.artists = artists;
+  return counts;
+}
+
 export async function fetchLikedTracks(c: SpotifyClient, stats?: ReadStats): Promise<LibraryItem[]> {
   const raw = await collectPages<{ added_at?: string; track?: MediaObject | null; item?: MediaObject | null }>(
     c,

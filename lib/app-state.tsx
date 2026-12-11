@@ -11,6 +11,8 @@ import { loadFileClientId, saveFileClientId } from '@/lib/settings-file';
 import { loadJSON, remove, saveJSON } from '@/lib/storage';
 import {
   fetchFollowedArtists,
+  fetchLibraryCounts,
+  type LibraryCounts,
   fetchLikedTracks,
   fetchPlaylists,
   fetchProfile,
@@ -29,6 +31,8 @@ export type AccountError = 'refused' | 'expired' | 'network' | 'login';
 export type Account = {
   status: 'empty' | 'loading' | 'ready' | 'error';
   profile?: Profile;
+  /** What the account holds, to tell two accounts apart. Arrives after the profile. */
+  counts?: LibraryCounts;
   error?: AccountError;
 };
 
@@ -234,6 +238,13 @@ export function AppProvider({
         const profile = await fetchProfile(clients[role]);
         patch((s) => ({ accounts: { ...s.accounts, [role]: { status: 'ready', profile } } }));
         if (role === 'source') loadLibrary(clients.source);
+        fetchLibraryCounts(clients[role]).then((counts) =>
+          patch((s) =>
+            s.accounts[role].profile?.id === profile.id
+              ? { accounts: { ...s.accounts, [role]: { ...s.accounts[role], counts } } }
+              : {},
+          ),
+        );
       } catch (e) {
         patch((s) => ({ accounts: { ...s.accounts, [role]: { status: 'error', error: classifyError(e) } } }));
       }

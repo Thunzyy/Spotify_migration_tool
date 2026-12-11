@@ -3,6 +3,7 @@ import { FakeSpotify, page, trackEntry } from './__fixtures__/fakeSpotify';
 import {
   decodeHtmlEntities,
   fetchFollowedArtists,
+  fetchLibraryCounts,
   fetchLikedTracks,
   fetchPlaylists,
   fetchPlaylistUris,
@@ -25,6 +26,15 @@ const LIKED_PAGES = {
 };
 
 describe('readers', () => {
+  it('counts an account from page totals, leaving out what cannot be read', async () => {
+    const c = new FakeSpotify({
+      'me/tracks': { items: [], total: 2847 },
+      'me/playlists': { items: [], total: 12 },
+      'me/following': { artists: { items: [], total: 76 } },
+    });
+    expect(await fetchLibraryCounts(c)).toEqual({ liked: 2847, playlists: 12, artists: 76 });
+  });
+
   it('reads the profile', async () => {
     const c = new FakeSpotify({
       me: { id: 'u1', display_name: 'Lucas', email: 'l@example.com', images: [{ url: 'big.jpg' }, { url: 's.jpg' }] },
