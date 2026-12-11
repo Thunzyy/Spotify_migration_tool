@@ -71,6 +71,11 @@ function errorMessage(status: number, body: unknown): string {
 
 const MAX_GUESSED_WAIT_MS = 30_000;
 
+export function isQuotaExceeded(body: unknown): boolean {
+  const error = (body as { error?: { reason?: unknown } } | null)?.error;
+  return !!error && typeof error === 'object' && error.reason === 'QUOTA_EXCEEDED';
+}
+
 /** Spotify's wait, or, when the browser hides the header, a doubling guess (2 s, 4 s ... 30 s). */
 function retryAfterMs(res: Response, tries: number): number {
   const raw = res.headers.get('Retry-After');
@@ -115,9 +120,12 @@ export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
       }
 
       if (res.status === 429) {
+        const limitBody = parseBody(await safeText(res));
+        // A spent Development Mode quota lasts far longer than a burst limit: Spotify asks not to retry.
+        if (isQuotaExceeded(limitBody)) throw new SpotifyApiError(429, 'Quota exceeded', limitBody);
         rateLimitTries++;
         if (rateLimitTries >= MAX_RATE_LIMIT_TRIES) {
-          throw new SpotifyApiError(429, 'Rate limited', parseBody(await safeText(res)));
+          throw new SpotifyApiError(429, 'Rate limited', limitBody);
         }
         const wait = retryAfterMs(res, rateLimitTries);
         opts.onRateLimit?.(wait);

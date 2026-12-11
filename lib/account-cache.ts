@@ -1,7 +1,7 @@
 import type { LibraryCounts } from '@/lib/transfer/library';
 import type { Profile } from '@/lib/transfer/types';
 
-export type AccountError = 'refused' | 'expired' | 'network' | 'login' | 'limited';
+export type AccountError = 'refused' | 'expired' | 'network' | 'login' | 'limited' | 'quota';
 export type Account = {
   status: 'empty' | 'loading' | 'ready' | 'error';
   profile?: Profile;
@@ -18,7 +18,7 @@ export const COUNTS_TTL_MS = 15 * 60_000;
 
 /** A login that still works stays on screen; only a dead or refused login empties the card. */
 export function afterLoadError(current: Account, error: AccountError): Account {
-  if (current.profile && (error === 'limited' || error === 'network')) return { ...current, status: 'ready', error };
+  if (current.profile && (error === 'limited' || error === 'quota' || error === 'network')) return { ...current, status: 'ready', error };
   return { status: 'error', error };
 }
 

@@ -98,6 +98,8 @@ export default function HomeScreen() {
             ? t.nextChange
             : source.error === 'refused' || dest.error === 'refused'
               ? t.nextFix(source.error === 'refused' ? 'source' : 'dest')
+              : source.error === 'quota' || dest.error === 'quota'
+                ? t.quotaExceeded
               : source.error === 'limited' || dest.error === 'limited'
                 ? t.accountLimited
               : source.status === 'loading' || dest.status === 'loading'

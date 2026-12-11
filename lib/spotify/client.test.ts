@@ -74,6 +74,18 @@ describe('createSpotifyClient', () => {
     expect(sleep.mock.calls.map((c) => c[0])).toEqual([2000, 4000, 8000, 16000, 30000, 30000]);
   });
 
+  it('never retries a spent Development Mode quota', async () => {
+    const { client, fetchImpl, sleep } = setup([
+      response(429, { error: { status: 429, message: 'Too many requests', reason: 'QUOTA_EXCEEDED' } }),
+      response(200, { id: 'me' }),
+    ]);
+    const err = await rejection(client.get('me'));
+    expect(err).toBeInstanceOf(SpotifyApiError);
+    expect(err.status).toBe(429);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
   it('gives up after 10 rate limited tries', async () => {
     const { client, fetchImpl } = setup(Array.from({ length: 12 }, () => response(429)));
     const err = await rejection(client.get('me'));

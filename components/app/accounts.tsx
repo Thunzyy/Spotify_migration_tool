@@ -103,6 +103,8 @@ function AccountCard({
           ? t.networkError
           : account.error === 'limited'
             ? t.accountLimited
+            : account.error === 'quota'
+              ? t.quotaExceeded
             : undefined;
 
   const change = async () => {
@@ -206,7 +208,7 @@ function AccountCard({
               <View className="items-center gap-1">
                 <Text className="text-xl font-semibold text-muted-foreground">
                   {/* Logged in, Spotify just did not answer: never say logged out. */}
-                  {account.error === 'limited' || account.error === 'network' ? t.connectedBadge : t.notConnected}
+                  {account.error === 'limited' || account.error === 'quota' || account.error === 'network' ? t.connectedBadge : t.notConnected}
                 </Text>
                 <Text className="text-center text-sm text-muted-foreground">
                   {role === 'source' ? t.sourceEmpty : t.destEmpty}

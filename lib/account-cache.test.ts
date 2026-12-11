@@ -8,6 +8,7 @@ describe('afterLoadError', () => {
     const shown = { status: 'ready' as const, profile, counts: { liked: 3 } };
     expect(afterLoadError(shown, 'limited')).toEqual({ ...shown, error: 'limited' });
     expect(afterLoadError(shown, 'network')).toEqual({ ...shown, error: 'network' });
+    expect(afterLoadError(shown, 'quota')).toEqual({ ...shown, error: 'quota' });
   });
 
   it('drops the account when the login no longer works', () => {

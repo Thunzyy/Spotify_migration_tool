@@ -6,7 +6,7 @@ import {
   startLogin,
   type Role,
 } from '@/lib/spotify/auth';
-import { createSpotifyClient, SpotifyApiError, type SpotifyClient } from '@/lib/spotify/client';
+import { createSpotifyClient, isQuotaExceeded, SpotifyApiError, type SpotifyClient } from '@/lib/spotify/client';
 import { loadFileClientId, saveFileClientId } from '@/lib/settings-file';
 import { loadJSON, remove, saveJSON } from '@/lib/storage';
 import {
@@ -155,7 +155,7 @@ function haltError(status?: number): RunError {
 
 export function classifyError(e: unknown): AccountError {
   if (e instanceof SpotifyApiError && e.status === 403) return 'refused';
-  if (e instanceof SpotifyApiError && e.status === 429) return 'limited';
+  if (e instanceof SpotifyApiError && e.status === 429) return isQuotaExceeded(e.body) ? 'quota' : 'limited';
   if (e instanceof AuthError) return e.code === 'expired' ? 'expired' : 'login';
   if (e instanceof SpotifyApiError && e.status === 401) return 'expired';
   return 'network';

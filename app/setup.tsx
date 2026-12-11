@@ -34,6 +34,8 @@ function accountError(account: Account, t: Dict) {
       return t.networkError;
     case 'limited':
       return t.accountLimited;
+    case 'quota':
+      return t.quotaExceeded;
     default:
       return undefined;
   }
