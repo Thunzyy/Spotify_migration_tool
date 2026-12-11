@@ -53,7 +53,8 @@ export default function SetupScreen() {
     <Screen
       title={t.setupTitle}
       bottomBar={
-        <View className="flex-row justify-end">
+        <View className="flex-row items-center justify-between gap-4">
+          <Text className="flex-1 text-sm text-muted-foreground">{valid ? '' : t.pasteClientId}</Text>
           <Button size="lg" disabled={!valid} onPress={submit}>
             <Text>{t.continue}</Text>
           </Button>
@@ -67,8 +68,8 @@ export default function SetupScreen() {
         </Step>
 
         <Step title={t.setupRedirect}>
-          <View className="h-10 flex-row items-center gap-2 rounded-md bg-secondary/60 pl-3 pr-1">
-            <Text className="flex-1 text-sm text-muted-foreground" selectable numberOfLines={1}>
+          <View className="h-10 flex-row items-center gap-2 rounded-md bg-background pl-3 pr-1">
+            <Text className="flex-1 text-sm" selectable numberOfLines={1}>
               {redirectUri}
             </Text>
             <Button variant="ghost" size="sm" className="h-8" onPress={copy}>
@@ -79,10 +80,11 @@ export default function SetupScreen() {
 
         <Step title={t.setupUsers} detail={t.setupUsersDetail} />
 
-        <View className="gap-2.5 border-t border-border pt-7">
+        <View className="gap-2.5">
           <Label nativeID="client-id" className="text-base">
             {t.clientId}
           </Label>
+          <Text className="-mt-1.5 text-sm text-muted-foreground">{t.clientIdHint}</Text>
           <Input
             aria-labelledby="client-id"
             value={value}
@@ -94,9 +96,7 @@ export default function SetupScreen() {
             spellCheck={false}
             aria-invalid={showError}
           />
-          <Text className={showError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
-            {showError ? t.clientIdInvalid : t.clientIdHint}
-          </Text>
+          {showError ? <Text className="text-sm text-destructive">{t.clientIdInvalid}</Text> : null}
         </View>
       </Panel>
     </Screen>

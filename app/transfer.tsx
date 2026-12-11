@@ -106,7 +106,7 @@ function Running({ saved }: { saved: SavedTransfer }) {
                     className={cn(
                       'min-w-0 flex-1 text-[15px]',
                       isRunning && 'font-medium',
-                      !isRunning && !isDone && 'text-muted-foreground/60'
+                      !isRunning && !isDone && 'text-neutral-400'
                     )}>
                     {stepTitle(step, t)}
                   </Text>
@@ -115,7 +115,7 @@ function Running({ saved }: { saved: SavedTransfer }) {
                   ) : isRunning ? (
                     <Text className="text-sm tabular-nums">{t.outOf(Math.min(p.done, stTotal), stTotal)}</Text>
                   ) : (
-                    <Text className="text-sm tabular-nums text-muted-foreground/60">
+                    <Text className="text-sm tabular-nums text-neutral-400">
                       {step.kind === 'playlist-follow' ? t.toFollow : fmt(stTotal)}
                     </Text>
                   )}
@@ -160,7 +160,10 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
   const app = useApp();
   const router = useRouter();
   const failed = report.steps.flatMap((s) =>
-    s.failed.map((f) => ({ name: f.name ?? stepTitle(s, t), reason: f.uri ? t.refusedItem : t.stepStopped }))
+    s.failed.map((f) => ({
+      name: f.name ?? stepTitle(s, t),
+      reason: f.name ? `${stepTitle(s, t)}  ·  ${f.uri ? t.refusedItem : t.stepStopped}` : f.uri ? t.refusedItem : t.stepStopped,
+    }))
   );
 
   return (
@@ -194,11 +197,9 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
         {failed.length ? (
           <View className="gap-2">
             <View className="min-h-10 flex-row items-center justify-between gap-4">
-              <Text className="font-medium">
-                {t.notTransferred} ({fmt(failed.length)})
-              </Text>
+              <Text className="text-[15px] font-medium">{t.notTransferred}</Text>
               <Button size="sm" variant="outline" className="h-9" onPress={() => app.start(saved.plan)}>
-                <Text>{t.retryFailed}</Text>
+                <Text>{t.retryFailed(failed.length)}</Text>
               </Button>
             </View>
             <List>

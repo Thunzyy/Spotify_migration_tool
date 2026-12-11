@@ -110,7 +110,7 @@ function AccountRow({
             </View>
           </View>
         ) : refused ? (
-          <View className="min-w-0 flex-1 gap-1 pt-2.5 sm:max-w-md">
+          <View className="min-w-0 flex-1 gap-1 pt-2.5 sm:max-w-lg">
             <Text className="font-medium text-destructive">{t.refusedTitle}</Text>
             <Text className="text-sm text-muted-foreground">{t.refusedBody}</Text>
           </View>
@@ -121,7 +121,7 @@ function AccountRow({
         {action}
       </View>
 
-      {refused || otherError || conflict || (hint && account.status !== 'error') ? (
+      {refused || otherError || conflict || hint ? (
       <View className={cn('ml-[60px] gap-3', withAvatar ? 'sm:ml-[116px]' : 'sm:ml-[68px]')}>
         {refused ? (
           <>
@@ -137,7 +137,7 @@ function AccountRow({
         ) : null}
         {otherError ? <Text className="text-sm text-destructive">{otherError}</Text> : null}
         {conflict ? <Text className="text-sm text-destructive">{t.sameAccount}</Text> : null}
-        {hint && account.status !== 'error' ? <Text className="text-sm text-muted-foreground">{t.switchAccountHint}</Text> : null}
+        {(hint || conflict) && account.status !== 'error' ? <Text className="text-sm text-muted-foreground">{t.switchAccountHint}</Text> : null}
       </View>
       ) : null}
     </View>
