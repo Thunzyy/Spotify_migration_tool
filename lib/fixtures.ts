@@ -12,6 +12,7 @@ const tile = (a: string, b: string) =>
 
 // Spotify no longer returns the email: the ID tells the accounts apart.
 const source: Profile = { id: '31k7xq2mfa5oz3nbpcg6tw4qy', displayName: 'Lucas', imageUrl: tile('#1f6f4a', '#2fbf71') };
+const DEST_COUNTS = { liked: 0, playlists: 0, albums: 0, artists: 0 };
 const SOURCE_COUNTS = { liked: 2850, playlists: 7, albums: 132, artists: 76 };
 const dest: Profile = { id: '31dv4h7wqk2pm9zr0tlaq8vbx', displayName: 'Lucas' };
 
@@ -71,7 +72,7 @@ const ready = {
   clientId: '0f3a9c1e7b2d4c6a8e5f1b3d7a9c2e40',
   accounts: {
     source: { status: 'ready' as const, profile: source, counts: SOURCE_COUNTS },
-    dest: { status: 'ready' as const, profile: dest, counts: { liked: 0, playlists: 0, albums: 0, artists: 0 } },
+    dest: { status: 'ready' as const, profile: dest, counts: DEST_COUNTS },
   },
   library,
 };
@@ -157,7 +158,7 @@ export function fixtureFromUrl(): Partial<State> | undefined {
       return {
         ready: true,
         clientId: ready.clientId,
-        accounts: { source: { status: 'empty' }, dest: { status: 'ready', profile: dest } },
+        accounts: { source: { status: 'empty' }, dest: { status: 'ready', profile: dest, counts: DEST_COUNTS } },
       };
     case 'loading':
       return {

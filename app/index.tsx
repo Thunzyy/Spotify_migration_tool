@@ -51,6 +51,8 @@ export default function HomeScreen() {
   const playlists = app.library.playlists;
   const interrupted = app.transfer && !app.transfer.report ? overallProgress(app.transfer) : null;
   const choosing = source.status === 'ready' && !sameAccount;
+  // A ticked category Spotify could not read blocks the plan: say which one.
+  const unreadable = app.categories.filter((c) => app.library.failed.includes(c as LibraryKey));
   const stillLoading = app.categories.some((c) => app.library[c as LibraryKey] === undefined && !app.library.failed.includes(c as LibraryKey));
 
   const count = (c: Category): React.ReactNode => {
@@ -105,7 +107,9 @@ export default function HomeScreen() {
                     : t.selectedItems(selectedCount)
                   : stillLoading
                     ? t.loading
-                    : t.nothingSelected}
+                    : unreadable.length
+                      ? t.unreadable(unreadable.map((c) => t[c].toLowerCase()).join(', '))
+                      : t.nothingSelected}
         </Text>
         <Button
           size="lg"

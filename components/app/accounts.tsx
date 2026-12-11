@@ -21,8 +21,8 @@ export function initials(name?: string) {
     .join('');
 }
 
-/** The two accounts side by side, source then destination, as two cards. */
-export function Accounts() {
+/** The two accounts side by side, source then destination, as two cards. Read-only: status only, no buttons. */
+export function Accounts({ readOnly }: { readOnly?: boolean }) {
   const app = useApp();
   const { source, dest } = app.accounts;
   const sameAccount = source.status === 'ready' && dest.status === 'ready' && source.profile?.id === dest.profile?.id;
@@ -31,12 +31,12 @@ export function Accounts() {
 
   return (
     <View className="gap-3 sm:flex-row">
-      <AccountCard role="source" account={source} primary={next === 'source'} hint={next === 'source'} />
+      <AccountCard role="source" account={source} primary={next === 'source'} hint={next === 'source'} readOnly={readOnly} />
       <View className="items-center justify-center">
         <Icon as={ArrowRight} className="hidden size-6 text-muted-foreground sm:flex" />
         <Icon as={ArrowDown} className="size-6 text-muted-foreground sm:hidden" />
       </View>
-      <AccountCard role="dest" account={dest} primary={next === 'dest'} conflict={sameAccount} />
+      <AccountCard role="dest" account={dest} primary={next === 'dest'} conflict={sameAccount} readOnly={readOnly} />
     </View>
   );
 }
@@ -81,12 +81,14 @@ function AccountCard({
   primary,
   conflict,
   hint,
+  readOnly,
 }: {
   role: Role;
   account: Account;
   primary: boolean;
   conflict?: boolean;
   hint?: boolean;
+  readOnly?: boolean;
 }) {
   const { t } = useI18n();
   const app = useApp();
@@ -109,7 +111,8 @@ function AccountCard({
   return (
     <View
       className={cn(
-        'min-h-[300px] flex-1 items-center gap-4 rounded-2xl border bg-card px-5 py-6',
+        'flex-1 items-center gap-4 rounded-2xl border bg-card px-5 py-6',
+        !readOnly && 'min-h-[300px]',
         ready && !conflict ? 'border-primary/40' : 'border-border',
       )}>
       <Text className="text-sm font-medium text-muted-foreground">{role === 'source' ? t.sourceAccount : t.destAccount}</Text>
@@ -144,19 +147,25 @@ function AccountCard({
           {conflict ? (
             <View className="items-center gap-3">
               <Text className="text-center text-sm font-medium text-destructive">{t.sameAccount}</Text>
-              <Text className="text-center text-sm text-muted-foreground">{t.switchAccountHint}</Text>
-              <Button onPress={change}>
-                <Text>{t.connectOther}</Text>
-              </Button>
+              {readOnly ? null : (
+                <>
+                  <Text className="text-center text-sm text-muted-foreground">{t.switchAccountHint}</Text>
+                  <Button onPress={change}>
+                    <Text>{t.connectOther}</Text>
+                  </Button>
+                </>
+              )}
             </View>
           ) : (
             <View className="items-center gap-2">
               <View className="rounded-full bg-primary/15 px-3 py-1">
                 <Text className="text-xs font-medium text-primary">{t.connectedBadge}</Text>
               </View>
-              <Button size="sm" variant="ghost" onPress={change}>
-                <Text className="font-medium text-muted-foreground">{t.change}</Text>
-              </Button>
+              {readOnly ? null : (
+                <Button size="sm" variant="ghost" onPress={change}>
+                  <Text className="font-medium text-muted-foreground">{t.change}</Text>
+                </Button>
+              )}
             </View>
           )}
         </>
@@ -171,6 +180,7 @@ function AccountCard({
             <View className="items-center gap-3">
               <Text className="text-center font-medium text-destructive">{t.refusedTitle}</Text>
               <Text className="text-center text-sm text-muted-foreground">{t.refusedBody}</Text>
+              {readOnly ? null : (
               <View className="flex-row flex-wrap justify-center gap-2">
                 <Button size="sm" onPress={() => Linking.openURL(DASHBOARD)}>
                   <Text>{t.openDashboard}</Text>
@@ -179,6 +189,7 @@ function AccountCard({
                   <Text>{t.retry}</Text>
                 </Button>
               </View>
+              )}
             </View>
           ) : (
             <View className="items-center gap-4">
@@ -188,14 +199,16 @@ function AccountCard({
                   {role === 'source' ? t.sourceEmpty : t.destEmpty}
                 </Text>
               </View>
-              <Button
-                variant={primary ? 'default' : 'outline'}
-                className="h-11 rounded-full px-6"
-                onPress={() => app.connect(role)}>
-                <Text className="font-semibold">{account.status === 'error' ? t.retry : t.connect}</Text>
-              </Button>
+              {readOnly ? null : (
+                <Button
+                  variant={primary ? 'default' : 'outline'}
+                  className="h-11 rounded-full px-6"
+                  onPress={() => app.connect(role)}>
+                  <Text className="font-semibold">{account.status === 'error' ? t.retry : t.connect}</Text>
+                </Button>
+              )}
               {otherError ? <Text className="text-center text-sm text-destructive">{otherError}</Text> : null}
-              {hint && account.status !== 'error' ? (
+              {hint && !readOnly && account.status !== 'error' ? (
                 <Text className="text-center text-sm text-muted-foreground">{t.switchAccountHint}</Text>
               ) : null}
             </View>

@@ -1,3 +1,4 @@
+import { Accounts } from '@/components/app/accounts';
 import { Panel, Screen } from '@/components/app/screen';
 import { CLIENT_ID, ClientIdField, DASHBOARD, RedirectUriBox } from '@/components/app/spotify-app';
 import { Button } from '@/components/ui/button';
@@ -201,6 +202,7 @@ export default function SetupScreen() {
 
   return (
     <Screen title={t.obTitle}>
+      <Accounts readOnly />
       <Panel className="gap-0 overflow-hidden rounded-xl border border-border bg-card">
         {STEPS.map((id, i) => {
           const state = i < at ? 'done' : i === at ? 'current' : 'next';
