@@ -140,7 +140,7 @@ function Running({ saved }: { saved: SavedTransfer }) {
                   </Text>
                   {isDone ? (
                     <Text className="text-sm tabular-nums text-primary">
-                      {step.kind === 'playlist-follow' ? t.followed : fmt(stTotal)}
+                      {step.kind === 'playlist-follow' ? t.followed : t.doneCount(stTotal)}
                     </Text>
                   ) : isRunning ? (
                     <Text className="text-sm tabular-nums">{t.outOf(Math.min(p.done, stTotal), stTotal)}</Text>
@@ -186,12 +186,11 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: 'go
         className={cn(
           'text-[28px] font-semibold leading-none tabular-nums',
           tone === 'good' && value > 0 && 'text-primary',
+          tone === 'bad' && value > 0 && 'text-destructive',
         )}>
         {fmt(value)}
       </Text>
-      <Text className={cn('text-sm', tone === 'bad' && value > 0 ? 'text-destructive' : 'text-muted-foreground')}>
-        {label}
-      </Text>
+      <Text className="text-sm text-muted-foreground">{label}</Text>
     </View>
   );
 }

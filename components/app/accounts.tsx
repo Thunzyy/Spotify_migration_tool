@@ -68,8 +68,8 @@ function AccountRow({
 
   const action =
     account.status === 'loading' || refused ? null : account.status === 'ready' ? (
-      <Button size="sm" variant={conflict ? 'default' : 'ghost'} className={cn('h-9', !conflict && '-mr-3')} onPress={change}>
-        <Text className={cn(!conflict && 'font-medium text-foreground')}>{t.change}</Text>
+      <Button size="sm" variant="ghost" className="-mr-3 h-9" onPress={change}>
+        <Text className="font-medium text-foreground">{t.change}</Text>
       </Button>
     ) : (
       <Button size="sm" variant={primary ? 'default' : 'outline'} className="h-9" onPress={() => app.connect(role)}>
@@ -140,6 +140,13 @@ function AccountRow({
           <View className="gap-1">
             {conflict ? <Text className="text-sm font-medium text-destructive">{t.sameAccount}</Text> : null}
             <Text className="text-sm text-muted-foreground">{t.switchAccountHint}</Text>
+            {conflict ? (
+              <View className="flex-row pt-2">
+                <Button size="sm" className="h-9" onPress={change}>
+                  <Text>{t.connectOther}</Text>
+                </Button>
+              </View>
+            ) : null}
           </View>
         ) : null}
       </View>

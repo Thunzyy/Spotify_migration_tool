@@ -55,7 +55,7 @@ export default function SetupScreen() {
       bottomBar={
         <View className="flex-row items-center justify-between gap-4">
           <Text className={showError ? 'flex-1 text-sm text-destructive' : 'flex-1 text-sm text-muted-foreground'}>
-            {showError ? t.clientIdInvalid : ''}
+            {showError ? t.clientIdInvalid : valid ? '' : t.pasteClientId}
           </Text>
           <Button size="lg" disabled={!valid} onPress={submit}>
             <Text>{t.continue}</Text>
@@ -63,7 +63,7 @@ export default function SetupScreen() {
         </View>
       }>
       <Panel className="gap-7 rounded-xl border border-border bg-card p-5 sm:p-6">
-        <Step title={t.setupApp}>
+        <Step title={t.setupApp} detail={t.setupAppDetail}>
           <Button variant="outline" className="self-start" onPress={() => Linking.openURL(DASHBOARD)}>
             <Text>{t.openDashboard}</Text>
           </Button>

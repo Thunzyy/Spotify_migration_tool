@@ -63,10 +63,12 @@ export default function HomeScreen() {
       bottomBar={
         <View className="flex-row items-center justify-between gap-4">
           <Text className={cn('flex-1 text-sm', choosing && selectedCount ? 'text-foreground' : 'text-muted-foreground')} numberOfLines={2}>
-            {sameAccount || source.error === 'refused' || dest.error === 'refused'
-              ? ''
+            {sameAccount
+              ? t.nextChange
+              : source.error === 'refused' || dest.error === 'refused'
+                ? t.nextFix(source.error === 'refused' ? 'source' : 'dest')
               : !bothReady
-                ? t.connected([source, dest].filter((a) => a.status === 'ready').length)
+                ? t.nextConnect(source.status === 'ready' ? 'dest' : 'source')
                 : selectedCount
                   ? t.selectedItems(selectedCount)
                   : stillLoading
@@ -110,7 +112,10 @@ export default function HomeScreen() {
                         {(() => {
                           const picked = playlists.filter((pl) => app.selectedPlaylistIds.includes(pl.id));
                           const follow = picked.filter((pl) => !isCopyable(pl, source.profile!.id)).length;
-                          return t.playlistSplit(picked.length - follow, follow);
+                          const tracks = picked
+                            .filter((pl) => isCopyable(pl, source.profile!.id))
+                            .reduce((sum, pl) => sum + (pl.trackCount ?? 0), 0);
+                          return t.playlistSplit(tracks, follow);
                         })()}
                       </Text>
                     ) : null
