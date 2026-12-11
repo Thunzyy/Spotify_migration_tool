@@ -18,7 +18,7 @@ export default function SetupScreen() {
   const valid = CLIENT_ID.test(trimmed);
   const showError = trimmed.length >= 32 && !valid;
 
-  if (app.ready && app.clientId) return <Redirect href="/settings" />;
+  if (app.ready && app.clientId) return <Redirect href="/" />;
 
   const submit = async () => {
     if (!valid) return;
