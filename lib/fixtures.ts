@@ -74,19 +74,24 @@ function transfer(stage: 'running' | 'report'): SavedTransfer {
         kind: s.kind,
         label: s.label,
         status: 'done' as const,
-        added: s.kind === 'liked' ? s.total - 41 : s.total,
+        added: s.kind === 'liked' ? s.total - 41 : s.kind === 'playlist-follow' ? 1 : s.total,
         alreadyThere: s.kind === 'liked' ? 39 : 0,
         skippedLocal: 0,
         failed:
           s.kind === 'liked'
             ? [
-                { name: 'Nightcall', message: 'Track unavailable in this country' },
-                { name: 'Intro', message: 'Track unavailable in this country' },
+                { uri: 'spotify:track:x1', name: 'Nightcall', message: 'Not found' },
+                { uri: 'spotify:track:x2', name: 'Intro', message: 'Not found' },
               ]
             : [],
       })),
-      totals: { added: 3120, alreadyThere: 39, skippedLocal: 3, failed: 2 },
+      totals: { added: 0, alreadyThere: 0, skippedLocal: 0, failed: 0 },
     };
+    for (const st of saved.report.steps) {
+      saved.report.totals.added += st.added;
+      saved.report.totals.alreadyThere += st.alreadyThere;
+      saved.report.totals.failed += st.failed.length;
+    }
   }
   return saved;
 }

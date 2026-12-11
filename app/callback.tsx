@@ -1,10 +1,12 @@
 import { Screen } from '@/components/app/screen';
+import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { useApp } from '@/lib/app-state';
 import { useI18n } from '@/lib/i18n';
 import { completeWebLogin } from '@/lib/spotify/auth';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as React from 'react';
+import { View } from 'react-native';
 
 export default function CallbackScreen() {
   const { t } = useI18n();
@@ -27,9 +29,14 @@ export default function CallbackScreen() {
 
   return (
     <Screen>
-      <Text className={failed ? 'text-destructive' : 'text-muted-foreground'}>
-        {failed ? t.loginFailed : t.loading}
-      </Text>
+      <View className="gap-4 sm:mt-6">
+        <Text className={failed ? 'text-destructive' : 'text-muted-foreground'}>{failed ? t.loginFailed : t.loading}</Text>
+        {failed ? (
+          <Button variant="outline" className="self-start" onPress={() => router.replace('/')}>
+            <Text>{t.back}</Text>
+          </Button>
+        ) : null}
+      </View>
     </Screen>
   );
 }

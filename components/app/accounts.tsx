@@ -1,0 +1,142 @@
+import { List } from '@/components/app/screen';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Text } from '@/components/ui/text';
+import { useApp, type Account } from '@/lib/app-state';
+import { useI18n } from '@/lib/i18n';
+import type { Role } from '@/lib/spotify/auth';
+import { cn } from '@/lib/utils';
+import { Linking, View } from 'react-native';
+
+const DASHBOARD = 'https://developer.spotify.com/dashboard';
+
+function initials(name?: string) {
+  return (name ?? '?')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join('');
+}
+
+export function Accounts() {
+  const app = useApp();
+  const { source, dest } = app.accounts;
+  const sameAccount = source.status === 'ready' && dest.status === 'ready' && source.profile?.id === dest.profile?.id;
+  const next: Role | null = source.status !== 'ready' ? 'source' : dest.status !== 'ready' ? 'dest' : null;
+
+  return (
+    <List>
+      <AccountRow role="source" account={source} primary={next === 'source'} />
+      <AccountRow role="dest" account={dest} primary={next === 'dest'} conflict={sameAccount} hint={next === 'dest'} />
+    </List>
+  );
+}
+
+function AccountRow({
+  role,
+  account,
+  primary,
+  conflict,
+  hint,
+}: {
+  role: Role;
+  account: Account;
+  primary: boolean;
+  conflict?: boolean;
+  hint?: boolean;
+}) {
+  const { t } = useI18n();
+  const app = useApp();
+  const refused = account.error === 'refused';
+  const otherError =
+    account.error === 'expired'
+      ? t.sessionExpired
+      : account.error === 'login'
+        ? t.loginFailed
+        : account.error === 'network'
+          ? t.networkError
+          : undefined;
+
+  const action =
+    account.status === 'loading' ? null : conflict ? (
+      <Button
+        size="sm"
+        variant="outline"
+        onPress={async () => {
+          await app.disconnect(role);
+          app.connect(role);
+        }}>
+        <Text>{t.changeAccount}</Text>
+      </Button>
+    ) : account.status === 'ready' ? (
+      <Button size="sm" variant="ghost" onPress={() => app.disconnect(role)}>
+        <Text className="font-normal text-muted-foreground">{t.disconnect}</Text>
+      </Button>
+    ) : (
+      <Button size="sm" variant={primary ? 'default' : 'outline'} onPress={() => app.connect(role)}>
+        <Text>{account.status === 'error' ? t.retry : t.connect}</Text>
+      </Button>
+    );
+
+  return (
+    <View className={cn('gap-3 px-4 py-3.5', role === 'dest' && 'border-t border-border')}>
+      <View className="flex-row items-center gap-3">
+        <Text className="w-14 text-sm text-muted-foreground">{role === 'source' ? t.from : t.to}</Text>
+
+        {account.status === 'loading' ? (
+          <View className="flex-1 flex-row items-center gap-3">
+            <Skeleton className="size-9 rounded-full" />
+            <View className="flex-1 gap-1.5">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-3 w-40" />
+            </View>
+          </View>
+        ) : account.status === 'ready' && account.profile ? (
+          <View className="min-w-0 flex-1 flex-row items-center gap-3">
+            <Avatar alt={account.profile.displayName} className="size-9">
+              {account.profile.imageUrl ? <AvatarImage source={{ uri: account.profile.imageUrl }} /> : null}
+              <AvatarFallback>
+                <Text className="text-sm font-medium">{initials(account.profile.displayName)}</Text>
+              </AvatarFallback>
+            </Avatar>
+            <View className="min-w-0 flex-1">
+              <Text className="font-medium" numberOfLines={1}>
+                {account.profile.displayName}
+              </Text>
+              {account.profile.email ? (
+                <Text className={cn('text-sm', conflict ? 'text-destructive' : 'text-muted-foreground')} numberOfLines={1}>
+                  {account.profile.email}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        ) : (
+          <View className="min-w-0 flex-1 flex-row items-center gap-3">
+            <View className="size-9 rounded-full bg-secondary" />
+            <Text className={cn('flex-1 text-sm', refused ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+              {refused ? t.refusedTitle : t.notConnected}
+            </Text>
+          </View>
+        )}
+
+        {action}
+      </View>
+
+      {refused ? (
+        <View className="ml-[68px] gap-1.5">
+          <Text className="text-sm text-muted-foreground">{t.refusedBody}</Text>
+          <Button variant="link" size="sm" className="h-auto self-start px-0" onPress={() => Linking.openURL(DASHBOARD)}>
+            <Text>{t.openDashboard}</Text>
+          </Button>
+        </View>
+      ) : null}
+      {otherError ? <Text className="ml-[68px] text-sm text-destructive">{otherError}</Text> : null}
+      {conflict ? <Text className="ml-[68px] text-sm text-destructive">{t.sameAccount}</Text> : null}
+      {hint && account.status !== 'error' ? (
+        <Text className="ml-[68px] text-sm text-muted-foreground">{t.switchAccountHint}</Text>
+      ) : null}
+    </View>
+  );
+}

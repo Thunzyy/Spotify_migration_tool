@@ -3,44 +3,66 @@ import { cn } from '@/lib/utils';
 import * as React from 'react';
 import { Pressable, View } from 'react-native';
 
-/** A whole row that toggles; the box fills when selected (no tick glyph). */
+/** A whole row that toggles. Selected: the box fills, no tick glyph. */
 export function SelectRow({
   checked,
   onToggle,
   label,
   first,
-  dense,
+  disabled,
   children,
+  aside,
 }: {
   checked: boolean;
   onToggle: () => void;
   label: string;
   first?: boolean;
-  dense?: boolean;
+  disabled?: boolean;
+  /** Shown right after the label (a tag). */
+  aside?: React.ReactNode;
+  /** Right-aligned value. */
   children?: React.ReactNode;
 }) {
   return (
     <Pressable
       onPress={onToggle}
+      disabled={disabled}
       role="checkbox"
       aria-checked={checked}
       aria-label={label}
       className={cn(
-        'flex-row items-center gap-3 px-4 web:outline-none web:hover:bg-accent/40 web:focus-visible:bg-accent/60',
-        dense ? 'py-2.5' : 'py-3',
+        'min-h-12 flex-row items-center gap-3 px-4 py-2.5 web:outline-none web:hover:bg-accent/40 web:focus-visible:bg-accent/60',
         !first && 'border-t border-border'
       )}>
       <View
         className={cn(
-          'size-4 items-center justify-center rounded-[4px] border',
-          checked ? 'border-primary' : 'border-input bg-input/30'
-        )}>
-        {checked ? <View className="size-2 rounded-[2px] bg-primary" /> : null}
+          'size-[18px] rounded-[5px] border-[1.5px]',
+          checked ? 'border-primary bg-primary' : 'border-neutral-600'
+        )}
+      />
+      <View className="min-w-0 flex-1 flex-row items-center gap-2">
+        <Text numberOfLines={1} className={cn('shrink text-[15px]', !checked && 'text-muted-foreground')}>
+          {label}
+        </Text>
+        {aside}
       </View>
-      <Text numberOfLines={1} className={cn('min-w-0 flex-1', checked ? 'font-medium' : 'text-muted-foreground')}>
-        {label}
-      </Text>
       {children}
     </Pressable>
+  );
+}
+
+export function Count({ children, muted }: { children: React.ReactNode; muted?: boolean }) {
+  return (
+    <Text className={cn('text-sm tabular-nums', muted ? 'text-muted-foreground/60' : 'text-muted-foreground')}>
+      {children}
+    </Text>
+  );
+}
+
+export function Tag({ children }: { children: React.ReactNode }) {
+  return (
+    <View className="rounded-full bg-secondary px-2 py-0.5">
+      <Text className="text-xs text-muted-foreground">{children}</Text>
+    </View>
   );
 }

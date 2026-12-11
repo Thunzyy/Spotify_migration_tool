@@ -1,26 +1,40 @@
-import { Screen } from '@/components/app/screen';
+import { List, Panel, Screen } from '@/components/app/screen';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useApp } from '@/lib/app-state';
-import { useI18n } from '@/lib/i18n';
+import { fmt, useI18n } from '@/lib/i18n';
 import { previewPlan } from '@/lib/transfer/plan';
 import type { Profile } from '@/lib/transfer/types';
+import { cn } from '@/lib/utils';
 import { Redirect, useRouter } from 'expo-router';
+import { ArrowRight } from 'lucide-react-native';
 import * as React from 'react';
 import { View } from 'react-native';
 
 function Who({ label, profile }: { label: string; profile?: Profile }) {
   return (
-    <View className="min-w-0 flex-1 gap-0.5">
+    <View className="min-w-0 flex-1 gap-2">
       <Text className="text-sm text-muted-foreground">{label}</Text>
-      <Text className="font-medium" numberOfLines={1}>
-        {profile?.displayName}
-      </Text>
-      {profile?.email ? (
-        <Text className="text-sm text-muted-foreground" numberOfLines={1}>
-          {profile.email}
-        </Text>
-      ) : null}
+      <View className="flex-row items-center gap-3">
+        <Avatar alt={profile?.displayName ?? ''} className="size-9">
+          {profile?.imageUrl ? <AvatarImage source={{ uri: profile.imageUrl }} /> : null}
+          <AvatarFallback>
+            <Text className="text-sm font-medium">{profile?.displayName?.[0]?.toUpperCase()}</Text>
+          </AvatarFallback>
+        </Avatar>
+        <View className="min-w-0 flex-1">
+          <Text className="font-medium" numberOfLines={1}>
+            {profile?.displayName}
+          </Text>
+          {profile?.email ? (
+            <Text className="text-sm text-muted-foreground" numberOfLines={1}>
+              {profile.email}
+            </Text>
+          ) : null}
+        </View>
+      </View>
     </View>
   );
 }
@@ -35,57 +49,72 @@ export default function ReviewScreen() {
   if (!plan || plan.steps.length === 0) return <Redirect href="/" />;
 
   const p = previewPlan(plan);
-  const lines: string[] = [];
-  if (app.categories.includes('liked') && p.liked.toAdd) lines.push(t.reviewLiked(p.liked.toAdd));
-  if (p.playlists.toCopy) lines.push(t.reviewCopied(p.playlists.toCopy));
-  if (p.playlists.toFollow) lines.push(t.reviewFollowed(p.playlists.toFollow));
-  if (p.albums.toAdd) lines.push(t.reviewAlbums(p.albums.toAdd));
-  if (p.shows.toAdd) lines.push(t.reviewShows(p.shows.toAdd));
-  if (p.episodes.toAdd) lines.push(t.reviewEpisodes(p.episodes.toAdd));
-  if (p.artists.toAdd) lines.push(t.reviewArtists(p.artists.toAdd));
+  const rows: [string, number][] = (
+    [
+      [t.liked, p.liked.toAdd],
+      [t.copiedPlaylists, p.playlists.toCopy],
+      [t.followedPlaylists, p.playlists.toFollow],
+      [t.albums, p.albums.toAdd],
+      [t.shows, p.shows.toAdd],
+      [t.episodes, p.episodes.toAdd],
+      [t.artists, p.artists.toAdd],
+    ] as [string, number][]
+  ).filter(([, n]) => n > 0);
+  const notes = [
+    p.playlists.toFollow ? t.reviewFollowedNote(p.playlists.toFollow) : null,
+    p.liked.skippedLocal ? t.reviewLocal(p.liked.skippedLocal) : null,
+  ].filter(Boolean) as string[];
 
   return (
-    <Screen>
-      <View className="gap-6 rounded-xl border border-border bg-card p-5 sm:p-6">
-        <Text className="text-2xl font-semibold tracking-tight">{t.reviewTitle}</Text>
-
-        <View className="flex-row gap-4 rounded-lg border border-border p-4">
-          <Who label={t.from} profile={app.accounts.source.profile} />
-          <View className="w-px bg-border" />
-          <Who label={t.to} profile={app.accounts.dest.profile} />
-        </View>
-
-        <View className="gap-2.5">
-          {lines.map((line) => (
-            <Text key={line} className="text-base">
-              {line}
-            </Text>
-          ))}
-        </View>
-
-        {p.playlists.toFollow || p.liked.skippedLocal ? (
-          <View className="gap-1.5">
-            {p.playlists.toFollow ? <Text className="text-sm text-muted-foreground">{t.reviewFollowedWhy}</Text> : null}
-            {p.liked.skippedLocal ? (
-              <Text className="text-sm text-muted-foreground">{t.reviewLocal(p.liked.skippedLocal)}</Text>
-            ) : null}
-          </View>
-        ) : null}
-
+    <Screen
+      title={t.reviewTitle}
+      bottomBar={
         <View className="flex-row justify-end gap-2">
-          <Button variant="outline" onPress={() => router.back()}>
+          <Button size="lg" variant="ghost" onPress={() => router.back()}>
             <Text>{t.back}</Text>
           </Button>
           <Button
-            className="bg-brand web:hover:bg-brand/90 active:bg-brand/90"
+            size="lg"
             onPress={() => {
               app.start(plan);
               router.replace('/transfer');
             }}>
-            <Text className="text-brand-foreground font-semibold">{t.start}</Text>
+            <Text>{t.start}</Text>
           </Button>
         </View>
-      </View>
+      }>
+      <Panel>
+        <View className="flex-row items-end gap-3 sm:gap-5">
+          <Who label={t.from} profile={app.accounts.source.profile} />
+          <Icon as={ArrowRight} className="mb-2.5 size-4 text-muted-foreground" />
+          <Who label={t.to} profile={app.accounts.dest.profile} />
+        </View>
+
+        <List>
+          {rows.map(([label, n], i) => (
+            <View key={label} className={cn('min-h-12 flex-row items-center px-4 py-2.5', i > 0 && 'border-t border-border')}>
+              <Text className="flex-1 text-[15px]">{label}</Text>
+              <Text className="text-[15px] font-medium tabular-nums">{fmt(n)}</Text>
+            </View>
+          ))}
+          <View className="min-h-12 flex-row items-center border-t border-border bg-secondary/40 px-4 py-2.5">
+            <Text className="flex-1 text-[15px] font-semibold">{t.total}</Text>
+            <Text className="text-[15px] font-semibold tabular-nums">
+              {fmt(rows.reduce((sum, [, n]) => sum + n, 0))}
+            </Text>
+          </View>
+        </List>
+
+        {notes.length ? (
+          <View className="gap-1.5">
+            {notes.map((n) => (
+              <Text key={n} className="text-sm text-muted-foreground">
+                {n}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+      </Panel>
     </Screen>
   );
 }
