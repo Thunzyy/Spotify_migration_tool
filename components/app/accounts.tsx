@@ -34,6 +34,7 @@ export function Accounts() {
   );
 }
 
+/** Label column, then the account, then one action. The avatar is dropped on phones to leave room for the email. */
 function AccountRow({
   role,
   account,
@@ -59,35 +60,30 @@ function AccountRow({
           ? t.networkError
           : undefined;
 
+  const change = async () => {
+    await app.disconnect(role);
+    app.connect(role);
+  };
+
   const action =
-    account.status === 'loading' ? null : conflict ? (
-      <Button
-        size="sm"
-        variant="outline"
-        onPress={async () => {
-          await app.disconnect(role);
-          app.connect(role);
-        }}>
-        <Text>{t.changeAccount}</Text>
-      </Button>
-    ) : account.status === 'ready' ? (
-      <Button size="sm" variant="ghost" onPress={() => app.disconnect(role)}>
-        <Text className="font-normal text-muted-foreground">{t.disconnect}</Text>
+    account.status === 'loading' || refused ? null : account.status === 'ready' ? (
+      <Button size="sm" variant={conflict ? 'outline' : 'ghost'} className="h-9" onPress={change}>
+        <Text className={cn(!conflict && 'font-normal text-muted-foreground')}>{t.change}</Text>
       </Button>
     ) : (
-      <Button size="sm" variant={primary ? 'default' : 'outline'} onPress={() => app.connect(role)}>
+      <Button size="sm" variant={primary ? 'default' : 'outline'} className="h-9" onPress={() => app.connect(role)}>
         <Text>{account.status === 'error' ? t.retry : t.connect}</Text>
       </Button>
     );
 
   return (
-    <View className={cn('gap-3 px-4 py-3.5', role === 'dest' && 'border-t border-border')}>
-      <View className="flex-row items-center gap-3">
-        <Text className="w-14 text-sm text-muted-foreground">{role === 'source' ? t.from : t.to}</Text>
+    <View className={cn('gap-3 px-4 py-3.5 sm:px-5', role === 'dest' && 'border-t border-border')}>
+      <View className="min-h-10 flex-row items-center gap-3">
+        <Text className="w-12 text-sm text-muted-foreground sm:w-14">{role === 'source' ? t.from : t.to}</Text>
 
         {account.status === 'loading' ? (
           <View className="flex-1 flex-row items-center gap-3">
-            <Skeleton className="size-9 rounded-full" />
+            <Skeleton className="hidden size-9 rounded-full sm:flex" />
             <View className="flex-1 gap-1.5">
               <Skeleton className="h-4 w-24" />
               <Skeleton className="h-3 w-40" />
@@ -95,7 +91,7 @@ function AccountRow({
           </View>
         ) : account.status === 'ready' && account.profile ? (
           <View className="min-w-0 flex-1 flex-row items-center gap-3">
-            <Avatar alt={account.profile.displayName} className="size-9">
+            <Avatar alt={account.profile.displayName} className="hidden size-9 sm:flex">
               {account.profile.imageUrl ? <AvatarImage source={{ uri: account.profile.imageUrl }} /> : null}
               <AvatarFallback>
                 <Text className="text-sm font-medium">{initials(account.profile.displayName)}</Text>
@@ -106,36 +102,40 @@ function AccountRow({
                 {account.profile.displayName}
               </Text>
               {account.profile.email ? (
-                <Text className={cn('text-sm', conflict ? 'text-destructive' : 'text-muted-foreground')} numberOfLines={1}>
+                <Text className="text-sm text-muted-foreground" numberOfLines={1}>
                   {account.profile.email}
                 </Text>
               ) : null}
             </View>
           </View>
         ) : (
-          <View className="min-w-0 flex-1 flex-row items-center gap-3">
-            <View className="size-9 rounded-full bg-secondary" />
-            <Text className={cn('flex-1 text-sm', refused ? 'font-medium text-destructive' : 'text-muted-foreground')}>
-              {refused ? t.refusedTitle : t.notConnected}
-            </Text>
-          </View>
+          <Text className={cn('min-w-0 flex-1 text-sm', refused ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+            {refused ? t.refusedTitle : t.notConnected}
+          </Text>
         )}
 
         {action}
       </View>
 
-      {refused ? (
-        <View className="ml-[68px] gap-1.5">
-          <Text className="text-sm text-muted-foreground">{t.refusedBody}</Text>
-          <Button variant="link" size="sm" className="h-auto self-start px-0" onPress={() => Linking.openURL(DASHBOARD)}>
-            <Text>{t.openDashboard}</Text>
-          </Button>
-        </View>
-      ) : null}
-      {otherError ? <Text className="ml-[68px] text-sm text-destructive">{otherError}</Text> : null}
-      {conflict ? <Text className="ml-[68px] text-sm text-destructive">{t.sameAccount}</Text> : null}
-      {hint && account.status !== 'error' ? (
-        <Text className="ml-[68px] text-sm text-muted-foreground">{t.switchAccountHint}</Text>
+      {refused || otherError || conflict || (hint && account.status !== 'error') ? (
+      <View className="ml-[60px] gap-3 sm:ml-[68px]">
+        {refused ? (
+          <>
+            <Text className="text-sm text-muted-foreground">{t.refusedBody}</Text>
+            <View className="flex-row flex-wrap gap-2">
+              <Button size="sm" className="h-9" onPress={() => Linking.openURL(DASHBOARD)}>
+                <Text>{t.openDashboard}</Text>
+              </Button>
+              <Button size="sm" variant="outline" className="h-9" onPress={() => app.connect(role)}>
+                <Text>{t.retry}</Text>
+              </Button>
+            </View>
+          </>
+        ) : null}
+        {otherError ? <Text className="text-sm text-destructive">{otherError}</Text> : null}
+        {conflict ? <Text className="text-sm text-destructive">{t.sameAccount}</Text> : null}
+        {hint && account.status !== 'error' ? <Text className="text-sm text-muted-foreground">{t.switchAccountHint}</Text> : null}
+      </View>
       ) : null}
     </View>
   );

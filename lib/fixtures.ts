@@ -56,7 +56,7 @@ const ready = {
 function transfer(stage: 'running' | 'report'): SavedTransfer {
   const plan = buildPlan(
     { profile: source, ...library },
-    { categories: ['liked', 'playlists', 'albums', 'shows', 'episodes', 'artists'], playlistIds: ['p1', 'p2', 'p3', 'p4'] }
+    { categories: ['liked', 'playlists', 'albums', 'shows', 'episodes', 'artists'], playlistIds: library.playlists.map((p) => p.id) }
   );
   const progress: SavedTransfer['progress'] = {};
   plan.steps.forEach((s, i) => {

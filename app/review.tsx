@@ -52,7 +52,7 @@ export default function ReviewScreen() {
   const rows: [string, number][] = (
     [
       [t.liked, p.liked.toAdd],
-      [t.copiedPlaylists, p.playlists.toCopy],
+      [t.playlistTracks(p.playlists.toCopy), p.playlists.tracksToCopy],
       [t.followedPlaylists, p.playlists.toFollow],
       [t.albums, p.albums.toAdd],
       [t.shows, p.shows.toAdd],
@@ -86,22 +86,20 @@ export default function ReviewScreen() {
       <Panel>
         <View className="flex-row items-end gap-3 sm:gap-5">
           <Who label={t.from} profile={app.accounts.source.profile} />
-          <Icon as={ArrowRight} className="mb-2.5 size-4 text-muted-foreground" />
+          <Icon as={ArrowRight} className="mb-2 size-5 text-muted-foreground" />
           <Who label={t.to} profile={app.accounts.dest.profile} />
         </View>
 
         <List>
           {rows.map(([label, n], i) => (
-            <View key={label} className={cn('min-h-12 flex-row items-center px-4 py-2.5', i > 0 && 'border-t border-border')}>
+            <View key={label} className={cn('min-h-12 flex-row items-center px-4 py-2.5 sm:px-5', i > 0 && 'border-t border-border')}>
               <Text className="flex-1 text-[15px]">{label}</Text>
-              <Text className="text-[15px] font-medium tabular-nums">{fmt(n)}</Text>
+              <Text className="text-[15px] tabular-nums text-muted-foreground">{fmt(n)}</Text>
             </View>
           ))}
-          <View className="min-h-12 flex-row items-center border-t border-border bg-secondary/40 px-4 py-2.5">
-            <Text className="flex-1 text-[15px] font-semibold">{t.total}</Text>
-            <Text className="text-[15px] font-semibold tabular-nums">
-              {fmt(rows.reduce((sum, [, n]) => sum + n, 0))}
-            </Text>
+          <View className="min-h-12 flex-row items-center border-t border-border bg-secondary/40 px-4 py-2.5 sm:px-5">
+            <Text className="flex-1 text-base font-semibold">{t.total}</Text>
+            <Text className="text-base font-semibold tabular-nums">{fmt(p.totalItems)}</Text>
           </View>
         </List>
 

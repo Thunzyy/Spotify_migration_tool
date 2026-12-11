@@ -1,6 +1,7 @@
 import { Panel, Screen } from '@/components/app/screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { useApp } from '@/lib/app-state';
 import { useI18n } from '@/lib/i18n';
@@ -58,7 +59,7 @@ export default function SetupScreen() {
           </Button>
         </View>
       }>
-      <Panel className="gap-7">
+      <Panel className="gap-7 rounded-xl border border-border bg-card p-5 sm:p-6">
         <Step title={t.setupApp}>
           <Button variant="outline" className="self-start" onPress={() => Linking.openURL(DASHBOARD)}>
             <Text>{t.openDashboard}</Text>
@@ -78,9 +79,12 @@ export default function SetupScreen() {
 
         <Step title={t.setupUsers} detail={t.setupUsersDetail} />
 
-        <Step title={t.clientId}>
+        <View className="gap-2.5 border-t border-border pt-7">
+          <Label nativeID="client-id" className="text-base">
+            {t.clientId}
+          </Label>
           <Input
-            aria-label={t.clientId}
+            aria-labelledby="client-id"
             value={value}
             onChangeText={setValue}
             onSubmitEditing={submit}
@@ -90,8 +94,10 @@ export default function SetupScreen() {
             spellCheck={false}
             aria-invalid={showError}
           />
-          {showError ? <Text className="text-sm text-destructive">{t.clientIdInvalid}</Text> : null}
-        </Step>
+          <Text className={showError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
+            {showError ? t.clientIdInvalid : t.clientIdHint}
+          </Text>
+        </View>
       </Panel>
     </Screen>
   );

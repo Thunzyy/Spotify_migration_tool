@@ -37,7 +37,7 @@ export default function HomeScreen() {
 
   const playlists = app.library.playlists;
   const interrupted = app.transfer && !app.transfer.report ? overallProgress(app.transfer) : null;
-  const choosing = source.status === 'ready';
+  const choosing = source.status === 'ready' && !sameAccount;
 
   const count = (c: Category): React.ReactNode => {
     const key = c as LibraryKey;
@@ -45,14 +45,13 @@ export default function HomeScreen() {
     const items = app.library[key];
     if (!items) return <Skeleton className="h-4 w-10" />;
     const on = app.categories.includes(c);
-    if (c === 'playlists') return <Count muted={!on}>{`${fmt(app.selectedPlaylistIds.length)}/${fmt(items.length)}`}</Count>;
+    if (c === 'playlists' && app.selectedPlaylistIds.length !== items.length)
+      return <Count muted={!on}>{t.outOf(app.selectedPlaylistIds.length, items.length)}</Count>;
     return <Count muted={!on}>{fmt(items.length)}</Count>;
   };
 
   return (
     <Screen
-      showClientId
-      pinBottomBar
       title={choosing && dest.status === 'ready' ? t.homeChoose : t.homeConnect}
       bottomBar={
         choosing ? (
@@ -83,7 +82,7 @@ export default function HomeScreen() {
       <Accounts />
 
       {choosing ? (
-        <View className={cn('gap-6', sameAccount && 'pointer-events-none opacity-40')} aria-disabled={sameAccount}>
+        <View className="gap-6">
           <View className="gap-2">
             <List>
               {CATEGORIES.map((c, i) => (
@@ -103,11 +102,11 @@ export default function HomeScreen() {
             <View className="gap-2">
               <SectionTitle
                 right={
-                  <View className="flex-row gap-4">
-                    <Button variant="link" size="sm" className="h-8 px-0" onPress={() => app.setAllPlaylists(true)}>
+                  <View className="flex-row gap-2">
+                    <Button variant="link" size="sm" className="h-10 px-1" onPress={() => app.setAllPlaylists(true)}>
                       <Text className="font-normal">{t.selectAll}</Text>
                     </Button>
-                    <Button variant="link" size="sm" className="h-8 px-0" onPress={() => app.setAllPlaylists(false)}>
+                    <Button variant="link" size="sm" className="h-10 px-1" onPress={() => app.setAllPlaylists(false)}>
                       <Text className="font-normal">{t.selectNone}</Text>
                     </Button>
                   </View>
@@ -134,6 +133,15 @@ export default function HomeScreen() {
           ) : null}
         </View>
       ) : null}
+
+      <View className="flex-row items-center gap-1">
+        <Text className="text-sm text-muted-foreground">
+          Client ID {app.clientId.slice(0, 6)}…{app.clientId.slice(-4)}
+        </Text>
+        <Button variant="link" size="sm" className="h-10 px-1" onPress={() => router.push('/setup')}>
+          <Text className="font-normal">{t.changeClientId}</Text>
+        </Button>
+      </View>
     </Screen>
   );
 }

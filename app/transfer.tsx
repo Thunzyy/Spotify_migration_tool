@@ -30,30 +30,49 @@ function useNow(active: boolean) {
   return now;
 }
 
+/** Minutes left, from the pace measured since the run (re)started. Undefined until the pace is meaningful. */
+function useRemainingMinutes(running: boolean, done: number, total: number, now: number) {
+  const start = React.useRef<{ at: number; done: number } | null>(null);
+  if (!running) start.current = null;
+  else if (!start.current) start.current = { at: now, done };
+  const s = start.current;
+  if (!s) return undefined;
+  const elapsed = now - s.at;
+  const progressed = done - s.done;
+  if (elapsed < 20_000 || progressed < 10) return undefined;
+  return Math.max(1, Math.ceil(((total - done) * (elapsed / progressed)) / 60_000));
+}
+
 function Running({ saved }: { saved: SavedTransfer }) {
   const { t } = useI18n();
   const app = useApp();
   const router = useRouter();
   const running = app.run.phase === 'running';
-  const now = useNow(running && app.run.waitUntil != null);
+  const now = useNow(running);
   const { done, total } = overallProgress(saved);
   const percent = total ? Math.floor((done / total) * 100) : 100;
   const waitMin = app.run.waitUntil && app.run.waitUntil > now ? Math.ceil((app.run.waitUntil - now) / 60_000) : 0;
+  const remaining = useRemainingMinutes(running, done, total, now);
 
   return (
     <Screen
       title={running ? t.running : t.stoppedTitle}
-      action={
+      bottomBar={
         running ? (
-          <Button variant="outline" onPress={app.pause}>
-            <Text>{t.pause}</Text>
-          </Button>
+          <View className="flex-row items-center justify-between gap-4">
+            <Text className={cn('flex-1 text-sm', waitMin ? 'text-foreground' : 'text-muted-foreground')}>
+              {waitMin ? t.waitSpotify(waitMin) : t.keepOpen}
+            </Text>
+            <Button size="lg" variant="outline" onPress={app.pause}>
+              <Text>{t.pause}</Text>
+            </Button>
+          </View>
         ) : (
-          <View className="flex-row gap-2">
-            <Button variant="ghost" onPress={() => router.replace('/')}>
+          <View className="flex-row justify-end gap-2">
+            <Button size="lg" variant="ghost" onPress={() => router.replace('/')}>
               <Text>{t.back}</Text>
             </Button>
-            <Button onPress={app.resume}>
+            <Button size="lg" onPress={app.resume}>
               <Text>{t.resume}</Text>
             </Button>
           </View>
@@ -61,53 +80,45 @@ function Running({ saved }: { saved: SavedTransfer }) {
       }>
       <Panel>
         <View className="gap-3">
-          <View className="flex-row items-end justify-between">
+          <View className="flex-row items-end justify-between gap-4">
             <Text className="text-4xl font-semibold tabular-nums leading-none">{percent} %</Text>
             <Text className="text-sm tabular-nums text-muted-foreground">
+              {remaining && !waitMin ? `${t.remaining(remaining)}  ·  ` : ''}
               {fmt(done)} / {fmt(total)}
             </Text>
           </View>
-          <Progress value={percent} className="h-2 bg-secondary" />
-          {running ? (
-            <Text className={cn('text-sm', waitMin ? 'text-foreground' : 'text-muted-foreground')}>
-              {waitMin ? t.waitSpotify(waitMin) : t.keepOpen}
-            </Text>
-          ) : null}
+          <Progress value={percent} className="h-2 bg-neutral-800" />
         </View>
 
         <List>
           {saved.plan.steps.map((step, i) => {
             const p = saved.progress[step.id];
             const stTotal = stepTotal(step, saved);
-            const isRunning = p?.status === 'running' && running;
+            const isRunning = p?.status === 'running';
             const isDone = p?.status === 'done';
-            const started = p && p.done > 0;
             return (
               <View
                 key={step.id}
-                className={cn('min-h-12 justify-center gap-2 px-4 py-3', i > 0 && 'border-t border-border', isRunning && 'bg-accent/40')}>
+                className={cn('min-h-12 justify-center gap-2 px-4 py-3 sm:px-5', i > 0 && 'border-t border-border', isRunning && 'bg-accent/50')}>
                 <View className="flex-row items-center gap-3">
                   <Text
                     numberOfLines={1}
-                    className={cn(
-                      'min-w-0 flex-1 text-[15px]',
-                      isRunning ? 'font-medium' : isDone ? 'text-muted-foreground' : 'text-muted-foreground/70'
-                    )}>
+                    className={cn('min-w-0 flex-1 text-[15px]', isRunning ? 'font-medium' : 'text-muted-foreground')}>
                     {stepTitle(step, t)}
                   </Text>
                   {isDone ? (
                     <Text className="text-sm text-primary">{t.done}</Text>
-                  ) : started ? (
-                    <Text className="text-sm tabular-nums text-muted-foreground">
-                      {fmt(Math.min(p.done, stTotal))} / {fmt(stTotal)}
+                  ) : (
+                    <Text className={cn('text-sm tabular-nums', isRunning ? 'text-foreground' : 'text-muted-foreground')}>
+                      {isRunning ? `${fmt(Math.min(p.done, stTotal))} / ${fmt(stTotal)}` : fmt(stTotal)}
                     </Text>
-                  ) : null}
+                  )}
                 </View>
                 {isRunning && stTotal > 1 ? (
-                  <View className="gap-1.5">
-                    <Progress value={stTotal ? (p.done / stTotal) * 100 : 0} className="h-1 bg-secondary" />
-                    {app.run.current ? (
-                      <Text className="text-[13px] text-muted-foreground" numberOfLines={1}>
+                  <View className="gap-2">
+                    <Progress value={stTotal ? (p.done / stTotal) * 100 : 0} className="h-1 bg-neutral-800" />
+                    {running && app.run.current ? (
+                      <Text className="text-sm text-muted-foreground" numberOfLines={1}>
                         {app.run.current}
                       </Text>
                     ) : null}
@@ -122,10 +133,15 @@ function Running({ saved }: { saved: SavedTransfer }) {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: 'bad' }) {
+function Stat({ label, value, tone }: { label: string; value: number; tone?: 'good' | 'bad' }) {
   return (
-    <View className="flex-1 gap-1 px-4 py-3">
-      <Text className={cn('text-2xl font-semibold tabular-nums', tone === 'bad' && value > 0 && 'text-destructive')}>
+    <View className="flex-1 gap-1 px-4 py-3.5 sm:px-5">
+      <Text
+        className={cn(
+          'text-xl font-semibold tabular-nums',
+          tone === 'good' && value > 0 && 'text-primary',
+          tone === 'bad' && value > 0 && 'text-destructive'
+        )}>
         {fmt(value)}
       </Text>
       <Text className="text-sm text-muted-foreground">{label}</Text>
@@ -162,48 +178,57 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
       }>
       <Panel>
         <List className="flex-row">
-          <Stat label={t.statAdded} value={report.totals.added} />
+          <Stat label={t.statAdded} value={report.totals.added} tone="good" />
           <View className="w-px bg-border" />
           <Stat label={t.statAlready} value={report.totals.alreadyThere} />
           <View className="w-px bg-border" />
           <Stat label={t.statFailed} value={report.totals.failed} tone="bad" />
         </List>
 
-        <List>
-          {report.steps.map((s, i) => (
-            <View key={s.stepId} className={cn('min-h-12 flex-row items-center gap-3 px-4 py-2.5', i > 0 && 'border-t border-border')}>
-              <Text className="min-w-0 flex-1 text-[15px]" numberOfLines={1}>
-                {stepTitle(s, t)}
-              </Text>
-              <Text className="text-sm tabular-nums text-muted-foreground">
-                {s.kind === 'playlist-follow' ? t.followed : fmt(s.added + s.alreadyThere)}
-              </Text>
-            </View>
-          ))}
-        </List>
-
         {failed.length ? (
-          <View className="gap-3 border-t border-border pt-6">
-            <View className="flex-row items-center justify-between">
+          <View className="gap-2">
+            <View className="min-h-10 flex-row items-center justify-between gap-4">
               <Text className="font-medium">
                 {t.notTransferred} ({fmt(failed.length)})
               </Text>
-              <Button variant="link" size="sm" className="h-8 px-0" onPress={() => app.start(saved.plan)}>
-                <Text className="font-normal">{t.retryFailed}</Text>
+              <Button size="sm" variant="outline" className="h-9" onPress={() => app.start(saved.plan)}>
+                <Text>{t.retryFailed}</Text>
               </Button>
             </View>
-            <View className="gap-2.5">
+            <List>
               {failed.slice(0, 200).map((f, i) => (
-                <View key={i}>
-                  <Text className="text-sm" numberOfLines={1}>
+                <View key={i} className={cn('gap-0.5 px-4 py-2.5 sm:px-5', i > 0 && 'border-t border-border')}>
+                  <Text className="text-[15px]" numberOfLines={1}>
                     {f.name}
                   </Text>
-                  <Text className="text-[13px] text-muted-foreground">{f.reason}</Text>
+                  <Text className="text-sm text-muted-foreground">{f.reason}</Text>
                 </View>
               ))}
-            </View>
+            </List>
           </View>
         ) : null}
+
+        <List>
+          {report.steps.map((s, i) => {
+            const ok = s.added + s.alreadyThere;
+            return (
+              <View
+                key={s.stepId}
+                className={cn('min-h-12 flex-row items-center gap-3 px-4 py-2.5 sm:px-5', i > 0 && 'border-t border-border')}>
+                <Text className="min-w-0 flex-1 text-[15px]" numberOfLines={1}>
+                  {stepTitle(s, t)}
+                </Text>
+                <Text className="text-sm tabular-nums text-muted-foreground">
+                  {s.kind === 'playlist-follow'
+                    ? t.followed
+                    : s.failed.length
+                      ? t.outOf(ok, ok + s.failed.length)
+                      : fmt(ok)}
+                </Text>
+              </View>
+            );
+          })}
+        </List>
       </Panel>
     </Screen>
   );
