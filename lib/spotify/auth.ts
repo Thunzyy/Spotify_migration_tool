@@ -161,7 +161,7 @@ export async function hasSession(role: Role): Promise<boolean> {
 }
 
 export async function disconnect(role: Role): Promise<void> {
-  await remove(tokenKey(role));
+  await Promise.all([remove(tokenKey(role)), remove(`account.${role}`)]);
 }
 
 /** Access tokens last one hour: refresh a minute early, or when the API says 401. */

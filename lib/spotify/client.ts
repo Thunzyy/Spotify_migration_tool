@@ -69,10 +69,14 @@ function errorMessage(status: number, body: unknown): string {
   return `HTTP ${status}`;
 }
 
-function retryAfterMs(res: Response): number {
+const MAX_GUESSED_WAIT_MS = 30_000;
+
+/** Spotify's wait, or, when the browser hides the header, a doubling guess (2 s, 4 s ... 30 s). */
+function retryAfterMs(res: Response, tries: number): number {
   const raw = res.headers.get('Retry-After');
   const seconds = raw == null ? NaN : Number(raw);
-  return (Number.isFinite(seconds) && seconds >= 0 ? seconds : 1) * 1000;
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  return Math.min(MAX_GUESSED_WAIT_MS, 1000 * 2 ** tries);
 }
 
 export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
@@ -115,7 +119,7 @@ export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
         if (rateLimitTries >= MAX_RATE_LIMIT_TRIES) {
           throw new SpotifyApiError(429, 'Rate limited', parseBody(await safeText(res)));
         }
-        const wait = retryAfterMs(res);
+        const wait = retryAfterMs(res, rateLimitTries);
         opts.onRateLimit?.(wait);
         await sleep(wait);
         continue;

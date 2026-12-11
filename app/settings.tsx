@@ -36,7 +36,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Screen title={t.settingsTitle}>
+    <Screen>
       <Panel>
         <View className="gap-2">
           <SectionTitle>{t.settingsApp}</SectionTitle>

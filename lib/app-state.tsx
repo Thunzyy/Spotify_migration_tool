@@ -25,16 +25,17 @@ import { buildPlan, type Category, type SourceSnapshot, type TransferPlan } from
 import { runTransfer, type Progress, type TransferEvent, type TransferReport } from '@/lib/transfer/runner';
 import { newReadStats, type LibraryItem, type PlaylistSummary, type Profile, type SkippedItem } from '@/lib/transfer/types';
 import { mergeReports, prepareRetry } from '@/lib/transfer-view';
+import {
+  accountKey,
+  afterLoadError,
+  countsAreFresh,
+  type Account,
+  type AccountError,
+  type CachedAccount,
+} from '@/lib/account-cache';
 import * as React from 'react';
 
-export type AccountError = 'refused' | 'expired' | 'network' | 'login';
-export type Account = {
-  status: 'empty' | 'loading' | 'ready' | 'error';
-  profile?: Profile;
-  /** What the account holds, to tell two accounts apart. Arrives after the profile. */
-  counts?: LibraryCounts;
-  error?: AccountError;
-};
+export type { Account, AccountError } from '@/lib/account-cache';
 
 export type LibraryKey = 'liked' | 'playlists' | 'albums' | 'shows' | 'episodes' | 'artists';
 export type Library = {
@@ -154,6 +155,7 @@ function haltError(status?: number): RunError {
 
 export function classifyError(e: unknown): AccountError {
   if (e instanceof SpotifyApiError && e.status === 403) return 'refused';
+  if (e instanceof SpotifyApiError && e.status === 429) return 'limited';
   if (e instanceof AuthError) return e.code === 'expired' ? 'expired' : 'login';
   if (e instanceof SpotifyApiError && e.status === 401) return 'expired';
   return 'network';
@@ -237,20 +239,35 @@ export function AppProvider({
         patch((s) => ({ accounts: { ...s.accounts, [role]: { status: 'empty' } } }));
         return;
       }
-      patch((s) => ({ accounts: { ...s.accounts, [role]: { status: 'loading' } } }));
+      // Last known account first, so a restart or a busy Spotify never shows it as logged out.
+      const cached = await loadJSON<CachedAccount>(accountKey(role));
+      patch((s) => ({
+        accounts: {
+          ...s.accounts,
+          [role]: cached ? { status: 'ready', profile: cached.profile, counts: cached.counts } : { status: 'loading' },
+        },
+      }));
       try {
         const profile = await fetchProfile(clients[role]);
-        patch((s) => ({ accounts: { ...s.accounts, [role]: { status: 'ready', profile } } }));
+        const same = cached?.profile.id === profile.id;
+        const counts = same ? cached?.counts : undefined;
+        patch((s) => ({ accounts: { ...s.accounts, [role]: { status: 'ready', profile, counts } } }));
+        void saveJSON(accountKey(role), { profile, counts, countsAt: same ? cached?.countsAt : undefined });
         if (role === 'source') loadLibrary(clients.source);
-        fetchLibraryCounts(clients[role]).then((counts) =>
-          patch((s) =>
-            s.accounts[role].profile?.id === profile.id
-              ? { accounts: { ...s.accounts, [role]: { ...s.accounts[role], counts } } }
-              : {},
-          ),
-        );
+        if (!countsAreFresh(cached, profile.id)) {
+          fetchLibraryCounts(clients[role]).then((fresh) => {
+            void saveJSON(accountKey(role), { profile, counts: fresh, countsAt: Date.now() } satisfies CachedAccount);
+            patch((s) =>
+              s.accounts[role].profile?.id === profile.id
+                ? { accounts: { ...s.accounts, [role]: { ...s.accounts[role], counts: fresh } } }
+                : {},
+            );
+          });
+        }
       } catch (e) {
-        patch((s) => ({ accounts: { ...s.accounts, [role]: { status: 'error', error: classifyError(e) } } }));
+        const error = classifyError(e);
+        if (error === 'expired' || error === 'refused') void remove(accountKey(role));
+        patch((s) => ({ accounts: { ...s.accounts, [role]: afterLoadError(s.accounts[role], error) } }));
       }
     },
     [clients, loadLibrary, patch]

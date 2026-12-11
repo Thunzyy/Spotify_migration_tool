@@ -73,8 +73,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <Screen
-      title={choosing && dest.status === 'ready' ? t.homeChoose : t.homeConnect}>
+    <Screen>
       {interrupted ? (
         <Alert icon={CirclePause} className="gap-3">
           <AlertDescription>{t.interrupted(interrupted.done, interrupted.total)}</AlertDescription>
@@ -99,6 +98,10 @@ export default function HomeScreen() {
             ? t.nextChange
             : source.error === 'refused' || dest.error === 'refused'
               ? t.nextFix(source.error === 'refused' ? 'source' : 'dest')
+              : source.error === 'limited' || dest.error === 'limited'
+                ? t.accountLimited
+              : source.status === 'loading' || dest.status === 'loading'
+                ? t.loading
               : !bothReady
                 ? t.nextConnect(dest.status === 'ready' ? 'source' : 'dest')
                 : selectedCount

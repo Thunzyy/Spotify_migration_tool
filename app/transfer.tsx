@@ -69,11 +69,10 @@ function Running({ saved }: { saved: SavedTransfer }) {
             ? t.networkError
             : stopping
               ? t.stopping
-              : null;
+              : t.stoppedTitle; // no page title any more: the bar says it is paused
 
   return (
     <Screen
-      title={running ? t.running : t.stoppedTitle}
       bottomBar={
         running ? (
           <View className="flex-row items-center justify-between gap-4">
@@ -316,7 +315,6 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
 
   return (
     <Screen
-      title={failed.length ? t.doneWithFailures(failed.length) : t.doneTitle}
       bottomBar={
         <View className="flex-row justify-end gap-2">
           <Button

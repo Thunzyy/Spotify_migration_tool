@@ -64,7 +64,14 @@ describe('createSpotifyClient', () => {
     ]);
     await expect(client.get('me')).resolves.toEqual({ id: 'me' });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
-    expect(sleep.mock.calls.map((c) => c[0])).toEqual([3000, 1000]);
+    expect(sleep.mock.calls.map((c) => c[0])).toEqual([3000, 4000]);
+  });
+
+  it('doubles the wait when Retry-After is hidden, up to 30 seconds', async () => {
+    // The browser hides Retry-After from cross-origin pages: never hammer Spotify once a second.
+    const { client, sleep } = setup([...Array.from({ length: 6 }, () => response(429)), response(200, { id: 'me' })]);
+    await expect(client.get('me')).resolves.toEqual({ id: 'me' });
+    expect(sleep.mock.calls.map((c) => c[0])).toEqual([2000, 4000, 8000, 16000, 30000, 30000]);
   });
 
   it('gives up after 10 rate limited tries', async () => {

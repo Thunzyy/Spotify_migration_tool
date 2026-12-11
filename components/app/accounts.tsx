@@ -101,7 +101,9 @@ function AccountCard({
         ? t.loginFailed
         : account.error === 'network'
           ? t.networkError
-          : undefined;
+          : account.error === 'limited'
+            ? t.accountLimited
+            : undefined;
 
   const change = async () => {
     await app.disconnect(role);
@@ -144,6 +146,14 @@ function AccountCard({
             </Text>
           </View>
           <Counts account={account} />
+          {otherError ? (
+            <View className="items-center gap-1">
+              <Text className="text-center text-sm text-muted-foreground">{otherError}</Text>
+              <Button size="sm" variant="ghost" onPress={() => app.reloadAccounts()}>
+                <Text className="font-medium">{t.retry}</Text>
+              </Button>
+            </View>
+          ) : null}
           {conflict ? (
             <View className="items-center gap-3">
               <Text className="text-center text-sm font-medium text-destructive">{t.sameAccount}</Text>
@@ -194,7 +204,10 @@ function AccountCard({
           ) : (
             <View className="items-center gap-4">
               <View className="items-center gap-1">
-                <Text className="text-xl font-semibold text-muted-foreground">{t.notConnected}</Text>
+                <Text className="text-xl font-semibold text-muted-foreground">
+                  {/* Logged in, Spotify just did not answer: never say logged out. */}
+                  {account.error === 'limited' || account.error === 'network' ? t.connectedBadge : t.notConnected}
+                </Text>
                 <Text className="text-center text-sm text-muted-foreground">
                   {role === 'source' ? t.sourceEmpty : t.destEmpty}
                 </Text>

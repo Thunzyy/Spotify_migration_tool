@@ -32,6 +32,8 @@ function accountError(account: Account, t: Dict) {
       return t.loginFailed;
     case 'network':
       return t.networkError;
+    case 'limited':
+      return t.accountLimited;
     default:
       return undefined;
   }
@@ -201,7 +203,7 @@ export default function SetupScreen() {
   };
 
   return (
-    <Screen title={t.obTitle}>
+    <Screen>
       <Accounts readOnly />
       <Panel className="gap-0 overflow-hidden rounded-xl border border-border bg-card">
         {STEPS.map((id, i) => {
