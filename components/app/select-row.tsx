@@ -1,9 +1,11 @@
+import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { Check } from 'lucide-react-native';
 import { cn } from '@/lib/utils';
 import * as React from 'react';
 import { Pressable, View } from 'react-native';
 
-/** A whole row that toggles. Selected: the box fills, no tick glyph. */
+/** A whole row that toggles. Selected: a green tick in an outlined box. */
 export function SelectRow({
   checked,
   onToggle,
@@ -39,10 +41,11 @@ export function SelectRow({
       )}>
       <View
         className={cn(
-          'size-[18px] rounded-[5px] border-[1.5px]',
-          checked ? 'border-primary bg-primary' : 'border-neutral-600'
-        )}
-      />
+          'size-5 items-center justify-center rounded-[5px] border-[1.5px]',
+          checked ? 'border-primary bg-primary/10' : 'border-neutral-600'
+        )}>
+        {checked ? <Icon as={Check} strokeWidth={3} className="size-3.5 text-primary" /> : null}
+      </View>
       {leading}
       <View className="min-w-0 flex-1 flex-row items-center gap-2">
         <Text numberOfLines={1} className={cn('shrink text-[15px]', !checked && 'text-muted-foreground')}>
