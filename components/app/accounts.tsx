@@ -103,14 +103,14 @@ function AccountRow({
                 {account.profile.displayName}
               </Text>
               {account.profile.email ? (
-                <Text className={cn('text-sm', conflict ? 'text-muted-foreground/60' : 'text-muted-foreground')} numberOfLines={1}>
+                <Text className="text-sm text-muted-foreground" numberOfLines={1}>
                   {account.profile.email}
                 </Text>
               ) : null}
             </View>
           </View>
         ) : refused ? (
-          <View className="min-w-0 flex-1 gap-1 pt-2.5 sm:max-w-lg">
+          <View className="min-w-0 flex-1 gap-1 pt-2.5">
             <Text className="text-sm font-medium text-destructive">{t.refusedTitle}</Text>
             <Text className="text-sm text-muted-foreground">{t.refusedBody}</Text>
           </View>
