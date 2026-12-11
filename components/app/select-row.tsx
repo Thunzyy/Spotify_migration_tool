@@ -12,6 +12,7 @@ export function SelectRow({
   disabled,
   children,
   aside,
+  leading,
 }: {
   checked: boolean;
   onToggle: () => void;
@@ -20,6 +21,8 @@ export function SelectRow({
   disabled?: boolean;
   /** Shown right after the label (a tag). */
   aside?: React.ReactNode;
+  /** Shown before the label (a cover). */
+  leading?: React.ReactNode;
   /** Right-aligned value. */
   children?: React.ReactNode;
 }) {
@@ -40,6 +43,7 @@ export function SelectRow({
           checked ? 'border-primary bg-primary' : 'border-neutral-600'
         )}
       />
+      {leading}
       <View className="min-w-0 flex-1 flex-row items-center gap-2">
         <Text numberOfLines={1} className={cn('shrink text-[15px]', !checked && 'text-muted-foreground')}>
           {label}

@@ -30,6 +30,8 @@ const en = {
   sourceAccount: 'Source account',
   destAccount: 'Destination account',
   connectedBadge: 'Connected',
+  /** Spotify no longer gives the email: the account ID tells two accounts apart. */
+  spotifyId: (id: string) => `Spotify ID ${id}`,
   notConnected: 'Not connected',
   tabTransfer: 'Transfer',
   tabSettings: 'Settings',
@@ -159,6 +161,7 @@ const fr: Dict = {
   sourceAccount: 'Compte source',
   destAccount: 'Compte de destination',
   connectedBadge: 'Connecté',
+  spotifyId: (id) => `ID Spotify ${id}`,
   notConnected: 'Non connecté',
   tabTransfer: 'Transfert',
   tabSettings: 'Paramètres',

@@ -9,6 +9,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 
 function Who({ label, account }: { label: string; account?: AccountSnapshot }) {
+  const { t } = useI18n();
   return (
     <View className="min-w-0 flex-1 gap-2">
       <Text className="text-sm text-muted-foreground">{label}</Text>
@@ -23,9 +24,9 @@ function Who({ label, account }: { label: string; account?: AccountSnapshot }) {
           <Text className="font-medium" numberOfLines={1}>
             {account?.name}
           </Text>
-          {account?.email ? (
+          {account?.email || account?.id ? (
             <Text className="text-sm text-muted-foreground" numberOfLines={1}>
-              {account.email}
+              {account.email ?? t.spotifyId(account.id!)}
             </Text>
           ) : null}
         </View>

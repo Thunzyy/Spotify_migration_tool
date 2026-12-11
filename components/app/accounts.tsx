@@ -101,11 +101,9 @@ function AccountCard({
             <Text className="text-xl font-semibold" numberOfLines={1}>
               {account.profile!.displayName}
             </Text>
-            {account.profile!.email ? (
-              <Text className="text-sm text-muted-foreground" numberOfLines={1}>
-                {account.profile!.email}
-              </Text>
-            ) : null}
+            <Text className="text-sm text-muted-foreground" numberOfLines={1} selectable>
+              {account.profile!.email ?? t.spotifyId(account.profile!.id)}
+            </Text>
           </View>
           {conflict ? (
             <View className="items-center gap-3">

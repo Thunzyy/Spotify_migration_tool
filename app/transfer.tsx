@@ -1,3 +1,4 @@
+import { Cover } from '@/components/app/cover';
 import { List, Panel, Screen, SectionTitle } from '@/components/app/screen';
 import { TransferAccounts } from '@/components/app/transfer-accounts';
 import { Button } from '@/components/ui/button';
@@ -7,6 +8,7 @@ import { snapshotOf, useApp, type SavedTransfer } from '@/lib/app-state';
 import { fmt, useI18n, type Dict } from '@/lib/i18n';
 import { isRetryable, overallProgress, retryableCount, stepTitle, stepTotal } from '@/lib/transfer-view';
 import type { TransferReport } from '@/lib/transfer/runner';
+import type { PlaylistSummary } from '@/lib/transfer/types';
 import { cn } from '@/lib/utils';
 import { Redirect, useRouter } from 'expo-router';
 import * as React from 'react';
@@ -135,6 +137,9 @@ function Running({ saved }: { saved: SavedTransfer }) {
                   isRunning && 'bg-accent/50'
                 )}>
                 <View className="flex-row items-center gap-3">
+                  {isPlaylist(step.kind) ? (
+                    <Cover uri={(step as { playlist: PlaylistSummary }).playlist.imageUrl} className={cn('size-8', !isRunning && !isDone && 'opacity-60')} />
+                  ) : null}
                   <Text
                     numberOfLines={1}
                     className={cn(
@@ -297,6 +302,7 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
   const app = useApp();
   const router = useRouter();
   const retryable = retryableCount(report);
+  const covers = new Map(saved.plan.steps.map((s) => [s.id, 'playlist' in s ? s.playlist.imageUrl : undefined]));
   const failed = report.steps.flatMap((s) =>
     s.failed.map((f) => ({
       retry: isRetryable(s, f),
@@ -385,6 +391,7 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
                   isPlaylist(s.kind) ? 'pl-8 sm:pl-9' : 'pl-4 sm:pl-5',
                   (i > 0 || header) && 'border-t border-border'
                 )}>
+                {isPlaylist(s.kind) ? <Cover uri={covers.get(s.stepId)} className="size-8" /> : null}
                 <Text className="min-w-0 flex-1 text-[15px]" numberOfLines={1}>
                   {stepTitle(s, t)}
                 </Text>

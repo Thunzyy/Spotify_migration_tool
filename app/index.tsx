@@ -1,5 +1,6 @@
 import { Accounts } from '@/components/app/accounts';
 import { List, Screen, SectionTitle } from '@/components/app/screen';
+import { Cover } from '@/components/app/cover';
 import { Count, SelectRow, Tag } from '@/components/app/select-row';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -71,8 +72,8 @@ export default function HomeScreen() {
               : !bothReady
                 ? t.nextConnect(source.status === 'ready' ? 'dest' : 'source')
                 : selectedCount
-                  ? dest.profile?.email
-                    ? t.toEmail(selectedCount, dest.profile.email)
+                  ? dest.profile
+                    ? t.toEmail(selectedCount, dest.profile.email ?? dest.profile.displayName)
                     : t.selectedItems(selectedCount)
                   : stillLoading
                     ? t.loading
@@ -167,6 +168,7 @@ export default function HomeScreen() {
                       first={i === 0}
                       checked={on}
                       label={pl.name}
+                      leading={<Cover uri={pl.imageUrl} className={cn(!on && 'opacity-50')} />}
                       aside={!isCopyable(pl, source.profile!.id) ? <Tag>{t.followed}</Tag> : null}
                       onToggle={() => app.togglePlaylist(pl.id)}>
                       {pl.trackCount != null ? <Count muted={!on}>{fmt(pl.trackCount)}</Count> : null}

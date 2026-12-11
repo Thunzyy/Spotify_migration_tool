@@ -102,7 +102,7 @@ function AccountLine({ role, busy }: { role: Role; busy: boolean }) {
       <View className="min-w-0 flex-1">
         <Text className="text-sm text-muted-foreground">{role === 'source' ? t.sourceAccount : t.destAccount}</Text>
         <Text className={cn('font-medium', !profile && 'text-muted-foreground')} numberOfLines={1}>
-          {profile ? (profile.email ? `${profile.displayName} · ${profile.email}` : profile.displayName) : t.notConnected}
+          {profile ? `${profile.displayName} · ${profile.email ?? t.spotifyId(profile.id)}` : t.notConnected}
         </Text>
       </View>
       {profile ? (

@@ -4,8 +4,15 @@ import { buildPlan } from '@/lib/transfer/plan';
 import type { LibraryItem, PlaylistSummary, Profile } from '@/lib/transfer/types';
 import { Platform } from 'react-native';
 
-const source: Profile = { id: 'lucas_main', displayName: 'Lucas', email: 'lucas.music@example.com' };
-const dest: Profile = { id: 'lucas_new', displayName: 'Lucas', email: 'lucas.new@example.com' };
+/** A flat two-tone tile standing in for a Spotify image. */
+const tile = (a: string, b: string) =>
+  // Raw markup: react-native-web encodes inline SVG itself.
+  'data:image/svg+xml;utf8,' +
+  (`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${a}"/><circle cx="46" cy="46" r="30" fill="${b}"/></svg>`);
+
+// Spotify no longer returns the email: the ID tells the accounts apart.
+const source: Profile = { id: '31k7xq2mfa5oz3nbpcg6', displayName: 'Lucas', imageUrl: tile('#1f6f4a', '#2fbf71') };
+const dest: Profile = { id: '31dv4h7wqk2pm9zr0tla', displayName: 'Lucas' };
 
 function items(prefix: string, n: number, names: string[]): LibraryItem[] {
   return Array.from({ length: n }, (_, i) => ({
@@ -16,7 +23,18 @@ function items(prefix: string, n: number, names: string[]): LibraryItem[] {
   }));
 }
 
+const COVERS = [
+  ['#7a2e1f', '#e0703a'],
+  ['#1d3b6b', '#4f8ad9'],
+  ['#4a4a1a', '#c9b23a'],
+  ['#2b2b2b', '#8a8a8a'],
+  ['#5a1f3d', '#d0558a'],
+  ['#14524f', '#3fbfb2'],
+  ['#3d2a14', '#c88a3a'],
+];
+let coverIndex = 0;
 const playlist = (id: string, name: string, trackCount: number, ownerId = source.id): PlaylistSummary => ({
+  imageUrl: tile(...(COVERS[coverIndex++ % COVERS.length] as [string, string])),
   id,
   uri: `spotify:playlist:${id}`,
   name,
@@ -69,8 +87,8 @@ function transfer(stage: 'running' | 'report'): SavedTransfer {
     progress,
     sourceId: source.id,
     destId: dest.id,
-    sourceProfile: { name: source.displayName, email: source.email },
-    destProfile: { name: dest.displayName, email: dest.email },
+    sourceProfile: { name: source.displayName, id: source.id, imageUrl: source.imageUrl },
+    destProfile: { name: dest.displayName, id: dest.id },
   };
   if (stage === 'report') {
     saved.report = {

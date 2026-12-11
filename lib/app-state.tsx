@@ -56,7 +56,7 @@ export type SavedTransfer = {
   destProfile?: AccountSnapshot;
 };
 
-export type AccountSnapshot = { name: string; email?: string; imageUrl?: string };
+export type AccountSnapshot = { name: string; id?: string; email?: string; imageUrl?: string };
 
 /** One line of the live activity list, newest first. */
 export type Activity = {
@@ -70,7 +70,7 @@ export type Activity = {
 const ACTIVITY_MAX = 200;
 
 export const snapshotOf = (p?: Profile): AccountSnapshot | undefined =>
-  p ? { name: p.displayName, ...(p.email ? { email: p.email } : {}), ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}) } : undefined;
+  p ? { name: p.displayName, id: p.id, ...(p.email ? { email: p.email } : {}), ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}) } : undefined;
 
 function activityOf(e: TransferEvent): Activity | null {
   const at = Date.now();
