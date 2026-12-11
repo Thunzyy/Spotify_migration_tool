@@ -68,7 +68,7 @@ function AccountRow({
 
   const action =
     account.status === 'loading' || refused ? null : account.status === 'ready' ? (
-      <Button size="sm" variant={conflict ? 'outline' : 'ghost'} className={cn('h-9', !conflict && '-mr-3')} onPress={change}>
+      <Button size="sm" variant={conflict ? 'default' : 'ghost'} className={cn('h-9', !conflict && '-mr-3')} onPress={change}>
         <Text className={cn(!conflict && 'font-normal text-muted-foreground')}>{t.change}</Text>
       </Button>
     ) : (
@@ -103,7 +103,7 @@ function AccountRow({
                 {account.profile.displayName}
               </Text>
               {account.profile.email ? (
-                <Text className="text-sm text-muted-foreground" numberOfLines={1}>
+                <Text className={cn('text-sm', conflict ? 'text-muted-foreground/60' : 'text-muted-foreground')} numberOfLines={1}>
                   {account.profile.email}
                 </Text>
               ) : null}
@@ -111,11 +111,11 @@ function AccountRow({
           </View>
         ) : refused ? (
           <View className="min-w-0 flex-1 gap-1 pt-2.5 sm:max-w-lg">
-            <Text className="font-medium text-destructive">{t.refusedTitle}</Text>
+            <Text className="text-sm font-medium text-destructive">{t.refusedTitle}</Text>
             <Text className="text-sm text-muted-foreground">{t.refusedBody}</Text>
           </View>
         ) : (
-          <Text className="min-w-0 flex-1 text-sm text-muted-foreground">{t.notConnected}</Text>
+          <Text className="min-w-0 flex-1 text-sm text-muted-foreground">{role === 'source' ? t.sourceEmpty : t.destEmpty}</Text>
         )}
 
         {action}
@@ -136,8 +136,12 @@ function AccountRow({
           </>
         ) : null}
         {otherError ? <Text className="text-sm text-destructive">{otherError}</Text> : null}
-        {conflict ? <Text className="text-sm text-destructive">{t.sameAccount}</Text> : null}
-        {(hint || conflict) && account.status !== 'error' ? <Text className="text-sm text-muted-foreground">{t.switchAccountHint}</Text> : null}
+        {conflict || (hint && account.status !== 'error') ? (
+          <View className="gap-1">
+            {conflict ? <Text className="text-sm font-medium text-destructive">{t.sameAccount}</Text> : null}
+            <Text className="text-sm text-muted-foreground">{t.switchAccountHint}</Text>
+          </View>
+        ) : null}
       </View>
       ) : null}
     </View>

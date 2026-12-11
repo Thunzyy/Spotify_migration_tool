@@ -187,7 +187,7 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
 
   return (
     <Screen
-      title={t.doneTitle}
+      title={failed.length ? t.doneWithFailures(failed.length) : t.doneTitle}
       bottomBar={
         <View className="flex-row justify-end gap-2">
           <Button

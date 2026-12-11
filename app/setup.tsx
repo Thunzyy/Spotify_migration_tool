@@ -54,7 +54,9 @@ export default function SetupScreen() {
       title={t.setupTitle}
       bottomBar={
         <View className="flex-row items-center justify-between gap-4">
-          <Text className="flex-1 text-sm text-muted-foreground">{valid ? '' : t.pasteClientId}</Text>
+          <Text className={showError ? 'flex-1 text-sm text-destructive' : 'flex-1 text-sm text-muted-foreground'}>
+            {valid ? '' : showError ? t.clientIdInvalid : t.pasteClientId}
+          </Text>
           <Button size="lg" disabled={!valid} onPress={submit}>
             <Text>{t.continue}</Text>
           </Button>
@@ -68,7 +70,7 @@ export default function SetupScreen() {
         </Step>
 
         <Step title={t.setupRedirect}>
-          <View className="h-10 flex-row items-center gap-2 rounded-md bg-background pl-3 pr-1">
+          <View className="h-10 flex-row items-center gap-2 rounded-md border border-input bg-background pl-3 pr-1">
             <Text className="flex-1 text-sm" selectable numberOfLines={1}>
               {redirectUri}
             </Text>
@@ -96,7 +98,6 @@ export default function SetupScreen() {
             spellCheck={false}
             aria-invalid={showError}
           />
-          {showError ? <Text className="text-sm text-destructive">{t.clientIdInvalid}</Text> : null}
         </View>
       </Panel>
     </Screen>

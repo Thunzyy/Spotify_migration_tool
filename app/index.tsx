@@ -65,6 +65,8 @@ export default function HomeScreen() {
           <Text className={cn('flex-1 text-sm', choosing && selectedCount ? 'text-foreground' : 'text-muted-foreground')} numberOfLines={2}>
             {sameAccount
               ? t.differentAccounts
+              : source.error === 'refused' || dest.error === 'refused'
+                ? t.refusedHint
               : !bothReady
                 ? t.connected([source, dest].filter((a) => a.status === 'ready').length)
                 : selectedCount
