@@ -226,8 +226,8 @@ describe('library categories', () => {
       dest,
     });
     expect(dest.savedOrder).toEqual(['spotify:album:ok1', 'spotify:album:ok2']);
-    expect(report.steps[0].failed).toEqual([{ uri: 'spotify:album:bad', name: 'bad', message: 'Cannot save spotify:album:bad' }]);
-    expect(events).toContainEqual({ type: 'item-failed', stepId: 'albums', uri: 'spotify:album:bad', name: 'bad', message: 'Cannot save spotify:album:bad' });
+    expect(report.steps[0].failed).toEqual([{ uri: 'spotify:album:bad', name: 'bad', message: 'Cannot save spotify:album:bad', status: 403 }]);
+    expect(events).toContainEqual({ type: 'item-failed', stepId: 'albums', uri: 'spotify:album:bad', name: 'bad', message: 'Cannot save spotify:album:bad', status: 403 });
     expect(report.steps[0].status).toBe('done');
   });
 
@@ -406,7 +406,7 @@ describe('playlists', () => {
     });
     expect(dest.playlists[0].uris).toEqual(['t0', 't1', 't3', 't4'].map((id) => `spotify:track:${id}`));
     expect(report.steps[0].added).toBe(4);
-    expect(report.steps[0].failed).toEqual([{ uri: 'spotify:track:t2', message: 'Cannot add spotify:track:t2' }]);
+    expect(report.steps[0].failed).toEqual([{ uri: 'spotify:track:t2', message: 'Cannot add spotify:track:t2', status: 400 }]);
   });
 
   it('still creates an empty playlist', async () => {

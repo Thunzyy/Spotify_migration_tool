@@ -69,7 +69,7 @@ export default function ReviewScreen() {
         <View className="flex-row items-center justify-end gap-2">
           {app.accounts.dest.profile?.email ? (
             <Text className="hidden flex-1 text-sm text-muted-foreground sm:flex" numberOfLines={1}>
-              {t.toEmail(app.accounts.dest.profile.email)}
+              {t.toEmail(p.totalItems, app.accounts.dest.profile.email)}
             </Text>
           ) : null}
           <Button size="lg" variant="ghost" onPress={() => router.back()}>

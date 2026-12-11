@@ -67,7 +67,7 @@ function AccountRow({
   };
 
   const action =
-    account.status === 'loading' || refused ? null : account.status === 'ready' ? (
+    account.status === 'loading' || refused || conflict ? null : account.status === 'ready' ? (
       <Button size="sm" variant="ghost" className="-mr-3 h-9" onPress={change}>
         <Text className="font-medium text-foreground">{t.change}</Text>
       </Button>

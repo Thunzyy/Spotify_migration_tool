@@ -10,6 +10,8 @@ export interface LibraryItem {
   uri: string;
   id: string;
   name: string;
+  /** Artist of a track or album, show of an episode: tells apart items with the same name. */
+  by?: string;
   /** ISO date the item was saved on the source account (absent for artists). */
   addedAt?: string;
 }

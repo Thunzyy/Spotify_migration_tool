@@ -27,6 +27,8 @@ interface MediaObject {
   name?: string | null;
   is_local?: boolean;
   type?: string;
+  artists?: { name?: string | null }[] | null;
+  show?: { name?: string | null } | null;
 }
 
 /** Collect every item of a paginated endpoint, following `next` links, in Spotify order. */
@@ -73,6 +75,8 @@ export function decodeHtmlEntities(text: string): string {
 function toItem(obj: MediaObject | null | undefined, prefix: string, addedAt?: string | null): LibraryItem | null {
   if (!obj || !obj.uri || !obj.id || !obj.uri.startsWith(prefix)) return null;
   const item: LibraryItem = { uri: obj.uri, id: obj.id, name: obj.name ?? '' };
+  const by = obj.artists?.[0]?.name ?? obj.show?.name;
+  if (by) item.by = by;
   if (addedAt) item.addedAt = addedAt;
   return item;
 }

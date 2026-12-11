@@ -80,8 +80,8 @@ function transfer(stage: 'running' | 'report'): SavedTransfer {
         failed:
           s.kind === 'liked'
             ? [
-                { uri: 'spotify:track:x1', name: 'Nightcall', message: 'Not found' },
-                { uri: 'spotify:track:x2', name: 'Intro', message: 'Not found' },
+                { uri: 'spotify:track:x1', name: 'Nightcall, Kavinsky', message: 'Not found', status: 404 },
+                { uri: 'spotify:track:x2', name: 'Intro, The xx', message: 'Forbidden', status: 403 },
               ]
             : [],
       })),
@@ -121,7 +121,7 @@ export function fixtureFromUrl(): Partial<State> | undefined {
     case 'ready':
       return ready;
     case 'running':
-      return { ...ready, transfer: transfer('running'), run: { phase: 'running', current: 'Teardrop' } };
+      return { ...ready, transfer: transfer('running'), run: { phase: 'running' } };
     case 'paused':
       return { ...ready, transfer: transfer('running'), run: { phase: 'paused' } };
     case 'report':

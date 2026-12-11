@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Text } from '@/components/ui/text';
 import { useApp, type SavedTransfer } from '@/lib/app-state';
-import { fmt, useI18n } from '@/lib/i18n';
+import { fmt, useI18n, type Dict } from '@/lib/i18n';
 import { overallProgress, retryableCount, stepTitle, stepTotal } from '@/lib/transfer-view';
 import type { TransferReport } from '@/lib/transfer/runner';
 import { cn } from '@/lib/utils';
@@ -48,6 +48,7 @@ function Running({ saved }: { saved: SavedTransfer }) {
   const app = useApp();
   const router = useRouter();
   const running = app.run.phase === 'running';
+  useWakeLock(running);
   const now = useNow(running);
   const { done, total } = overallProgress(saved);
   const percent = total ? Math.floor((done / total) * 100) : 100;
@@ -146,7 +147,7 @@ function Running({ saved }: { saved: SavedTransfer }) {
                     <Text className="text-sm tabular-nums">{t.outOf(Math.min(p.done, stTotal), stTotal)}</Text>
                   ) : (
                     <Text className="text-sm tabular-nums text-neutral-400">
-                      {step.kind === 'playlist-follow' ? t.toFollow : fmt(stTotal)}
+                      {step.kind === 'playlist-follow' ? t.toFollow : t.toCopy(stTotal)}
                     </Text>
                   )}
                 </View>
@@ -179,6 +180,41 @@ function GroupHeader({ label, first }: { label: string; first?: boolean }) {
   );
 }
 
+/** Keeps the screen on while a transfer runs (web), so a sleeping phone does not pause it. */
+function useWakeLock(on: boolean) {
+  React.useEffect(() => {
+    const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } });
+    if (!on || !nav?.wakeLock) return;
+    let lock: { release(): Promise<void> } | null = null;
+    let cancelled = false;
+    const acquire = () => {
+      if (document.visibilityState !== 'visible') return;
+      nav.wakeLock!.request('screen').then(
+        (l) => {
+          if (cancelled) l.release().catch(() => {});
+          else lock = l;
+        },
+        () => {}
+      );
+    };
+    acquire();
+    // The browser drops the lock when the page is hidden: take it again on return.
+    document.addEventListener('visibilitychange', acquire);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', acquire);
+      lock?.release().catch(() => {});
+    };
+  }, [on]);
+}
+
+function itemReason(f: { uri?: string; status?: number }, t: Dict) {
+  if (!f.uri) return t.stepStopped;
+  if (f.status === 404) return t.notFoundItem;
+  if (f.status === 403) return t.unavailableItem;
+  return t.refusedItem;
+}
+
 function Stat({ label, value, tone }: { label: string; value: number; tone?: 'good' | 'bad' }) {
   return (
     <View className="flex-1 gap-2 px-4 py-4 sm:px-5">
@@ -203,7 +239,7 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
   const failed = report.steps.flatMap((s) =>
     s.failed.map((f) => ({
       name: f.name ?? stepTitle(s, t),
-      reason: f.name ? `${stepTitle(s, t)}  ·  ${f.uri ? t.refusedItem : t.stepStopped}` : f.uri ? t.refusedItem : t.stepStopped,
+      reason: f.name ? `${stepTitle(s, t)}  ·  ${itemReason(f, t)}` : itemReason(f, t),
     }))
   );
 
@@ -221,9 +257,15 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
             }}>
             <Text>{t.newTransfer}</Text>
           </Button>
-          <Button size="lg" onPress={() => Linking.openURL(SPOTIFY)}>
-            <Text>{t.openSpotify}</Text>
-          </Button>
+          {retryable ? (
+            <Button size="lg" onPress={app.retry}>
+              <Text>{t.retryFailed(retryable)}</Text>
+            </Button>
+          ) : (
+            <Button size="lg" onPress={() => Linking.openURL(SPOTIFY)}>
+              <Text>{t.openSpotify}</Text>
+            </Button>
+          )}
         </View>
       }>
       <Panel>
@@ -237,14 +279,7 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
 
         {failed.length ? (
           <View className="gap-2">
-            <View className="min-h-10 flex-row items-center justify-between gap-4">
-              <Text className="text-[15px] font-medium">{t.notTransferred}</Text>
-              {retryable ? (
-                <Button size="sm" variant="outline" className="h-9" onPress={app.retry}>
-                  <Text>{t.retryFailed(retryable)}</Text>
-                </Button>
-              ) : null}
-            </View>
+            <Text className="text-[15px] font-medium">{t.notTransferred}</Text>
             <List>
               {failed.slice(0, 200).map((f, i) => (
                 <View key={i} className={cn('gap-0.5 px-4 py-2.5 sm:px-5', i > 0 && 'border-t border-border')}>

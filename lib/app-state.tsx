@@ -328,7 +328,7 @@ export function AppProvider({
             lastRender = now;
             patch((s) => ({
               transfer: latest,
-              run: { phase: 'running', current: e.current ?? s.run.current },
+              run: { phase: 'running', current: e.current },
             }));
           },
         });

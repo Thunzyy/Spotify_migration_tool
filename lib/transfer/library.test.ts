@@ -48,6 +48,14 @@ describe('readers', () => {
     expect(c.calls[0].query).toEqual({ limit: 50 });
   });
 
+  it('keeps the first artist so songs with the same name can be told apart', async () => {
+    const entry = trackEntry('t1', '2024-01-01T00:00:00Z') as unknown as { track: Record<string, unknown> };
+    entry.track.artists = [{ name: 'Kavinsky' }, { name: 'Lovefoxxx' }];
+    const c = new FakeSpotify({ 'me/tracks': page([entry]) });
+    const liked = await fetchLikedTracks(c, newReadStats());
+    expect(liked[0].by).toBe('Kavinsky');
+  });
+
   it('reads playlists in library order with items.total or tracks.total', async () => {
     const c = new FakeSpotify({
       'me/playlists': page(

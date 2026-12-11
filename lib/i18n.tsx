@@ -32,7 +32,7 @@ const en = {
   switchAccountHint: 'On Spotify, choose “Not you?”, then sign in with the other account.',
   sameAccount: 'Same account as “From”',
   refusedHint: 'Add this account in User Management, then try again.',
-  toEmail: (email: string) => `To ${email}`,
+  toEmail: (n: number, email: string) => `${fmt(n)} items to ${email}`,
   doneWithFailures: (n: number) => (n === 1 ? 'Transfer complete, 1 item to check' : `Transfer complete, ${fmt(n)} items to check`),
   differentAccounts: 'Choose two different accounts.',
   pasteClientId: 'Paste your Client ID to continue.',
@@ -84,6 +84,7 @@ const en = {
   connectBoth: 'Connect both accounts.',
   connected: (n: number) => `${fmt(n)} of 2 accounts connected`,
   toFollow: 'Will be followed',
+  toCopy: (n: number) => `${fmt(n)} to copy`,
   waitSpotify: (min: number) => `Spotify asks to wait ${fmt(min)} min before going on.`,
   pause: 'Pause',
   resume: 'Resume',
@@ -94,6 +95,8 @@ const en = {
   statFailed: 'Not transferred',
   notTransferred: 'Not transferred',
   refusedItem: 'Refused by Spotify',
+  notFoundItem: 'Not found on Spotify',
+  unavailableItem: 'Not available for this account',
   stepStopped: 'Spotify stopped responding',
   retryFailed: (n: number) => (n === 1 ? 'Retry 1 item' : `Retry ${fmt(n)} items`),
   newTransfer: 'New transfer',
@@ -104,7 +107,7 @@ const en = {
   language: 'Language',
 };
 
-type Dict = typeof en;
+export type Dict = typeof en;
 
 const fr: Dict = {
   appName: 'Spotify Migration',
@@ -134,7 +137,7 @@ const fr: Dict = {
   switchAccountHint: 'Sur Spotify, choisis « Ce n’est pas vous ? » puis connecte l’autre compte.',
   sameAccount: 'Même compte que « Depuis »',
   refusedHint: 'Ajoute ce compte dans User Management, puis réessaie.',
-  toEmail: (email) => `Vers ${email}`,
+  toEmail: (n, email) => `${fmt(n)} éléments vers ${email}`,
   doneWithFailures: (n) => (n === 1 ? 'Transfert terminé, 1 élément à revoir' : `Transfert terminé, ${fmt(n)} éléments à revoir`),
   differentAccounts: 'Choisis deux comptes différents.',
   pasteClientId: 'Colle ton Client ID pour continuer.',
@@ -186,6 +189,7 @@ const fr: Dict = {
   connectBoth: 'Connecte les deux comptes.',
   connected: (n) => `${fmt(n)} sur 2 comptes connectés`,
   toFollow: 'Sera suivie',
+  toCopy: (n) => `${fmt(n)} à copier`,
   waitSpotify: (min) => `Spotify demande d’attendre ${fmt(min)} min avant de continuer.`,
   pause: 'Pause',
   resume: 'Reprendre',
@@ -196,6 +200,8 @@ const fr: Dict = {
   statFailed: 'Non transférés',
   notTransferred: 'Non transférés',
   refusedItem: 'Refusé par Spotify',
+  notFoundItem: 'Introuvable sur Spotify',
+  unavailableItem: 'Indisponible pour ce compte',
   stepStopped: 'Spotify a cessé de répondre',
   retryFailed: (n) => (n === 1 ? 'Réessayer 1 élément' : `Réessayer les ${fmt(n)} éléments`),
   newTransfer: 'Nouveau transfert',

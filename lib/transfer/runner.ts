@@ -40,6 +40,8 @@ export interface FailedItem {
   uri?: string;
   name?: string;
   message: string;
+  /** HTTP status Spotify answered with, when there was one. */
+  status?: number;
 }
 
 export interface StepReport {
@@ -227,11 +229,16 @@ async function alreadySaved(dest: SpotifyClient, uris: string[], checkAbort: () 
   return saved;
 }
 
-function failure(item: LibraryItem | undefined, message: string, uri?: string): FailedItem {
-  const f: FailedItem = { message };
+/** "Name, Artist" when the artist is known, so items with the same name can be told apart. */
+const itemLabel = (item: LibraryItem) => (item.by ? `${item.name}, ${item.by}` : item.name);
+
+function failure(item: LibraryItem | undefined, error: unknown, uri?: string): FailedItem {
+  const f: FailedItem = { message: typeof error === 'string' ? error : messageOf(error) };
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status === 'number') f.status = status;
   const u = item?.uri ?? uri;
   if (u) f.uri = u;
-  if (item?.name) f.name = item.name;
+  if (item?.name) f.name = itemLabel(item);
   return f;
 }
 
@@ -287,11 +294,11 @@ async function runLibraryStep(ctx: Ctx, step: LibraryStep | PlaylistFollowStep, 
         sr.added++;
       } catch (e) {
         if (isFatal(e)) throw e;
-        reportFailure(ctx, step.id, sr, failure(item, messageOf(e)));
+        reportFailure(ctx, step.id, sr, failure(item, e));
       }
     }
     entry.done++;
-    stepProgress(ctx, step.id, item.name);
+    stepProgress(ctx, step.id, itemLabel(item));
   }
 }
 
@@ -307,7 +314,7 @@ async function saveDated(ctx: Ctx, step: LibraryStep, sr: StepReport, saved: Set
       const item = items[entry.done];
       reportSkipped(ctx, step.id, sr, item);
       entry.done++;
-      stepProgress(ctx, step.id, item.name);
+      stepProgress(ctx, step.id, itemLabel(item));
     }
     if (entry.done >= items.length) break;
 
@@ -338,7 +345,7 @@ async function saveDated(ctx: Ctx, step: LibraryStep, sr: StepReport, saved: Set
     }
     for (const item of inBetween) reportSkipped(ctx, step.id, sr, item);
     entry.done = end;
-    stepProgress(ctx, step.id, items[end - 1].name);
+    stepProgress(ctx, step.id, itemLabel(items[end - 1]));
   }
 }
 
@@ -367,7 +374,7 @@ async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport)
     if (have !== null) entry.done = have + (entry.refused ?? 0);
   }
   if (entry.done > uris.length) entry.done = uris.length;
-  stepProgress(ctx, step.id, pl.name);
+  stepProgress(ctx, step.id);
 
   if (!entry.destPlaylistId) {
     ctx.checkAbort();
@@ -412,16 +419,16 @@ async function runPlaylistCopy(ctx: Ctx, step: PlaylistCopyStep, sr: StepReport)
             if (now !== null && now > entry.done - (entry.refused ?? 0)) {
               sr.added++;
             } else {
-              reportFailure(ctx, step.id, sr, failure(undefined, messageOf(err), uri));
+              reportFailure(ctx, step.id, sr, failure(undefined, err, uri));
               entry.refused = (entry.refused ?? 0) + 1;
             }
           }
           entry.done++;
-          stepProgress(ctx, step.id, pl.name);
+          stepProgress(ctx, step.id);
         }
       }
     }
-    stepProgress(ctx, step.id, pl.name);
+    stepProgress(ctx, step.id);
   }
 }
 
