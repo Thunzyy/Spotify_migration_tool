@@ -24,17 +24,17 @@ Built with Expo (React Native) and [React Native Reusables](https://reactnativer
 
 1. Download or clone this repository.
 2. Double-click the launcher for your system:
-   - **Windows**: `start-windows.bat` (offers to install Node.js with winget if it is missing)
+   - **Windows**: `start.bat` or `start-windows.bat` (offers to install Node.js with winget if it is missing)
    - **macOS**: `start-mac.command` (first time: right-click, then Open)
    - **Linux**: `start.sh`
-3. The browser opens on `http://127.0.0.1:8081`. Keep the launcher window open during the transfer.
+3. The browser opens on `http://127.0.0.1:8081` or the next available port through 8091. Set `PORT` to pin a specific port. Keep the launcher window open during the transfer.
 
 The first launch installs the dependencies and builds the app, which takes a few minutes. Node.js 20 or newer is required.
 
 ## Spotify setup (once)
 
 1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app (Web API).
-2. In the app settings, add the Redirect URI `http://127.0.0.1:8081/callback`.
+2. In the app settings, add the Redirect URI printed by the launcher (default `http://127.0.0.1:8081/callback`). If the port changes, add the new URI. Browser sessions and progress are specific to each port.
 3. In **User Management**, add the name and Spotify email of **both** accounts. Without this, Spotify answers 403 for the account that is missing.
 4. Paste the app's Client ID into the tool.
 
