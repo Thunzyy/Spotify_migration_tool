@@ -1,0 +1,54 @@
+{
+    "version":  1,
+    "canonical_source":  "github_project_and_issues",
+    "repo":  "Thunzyy/Spotify_migration_tool",
+    "project_template":  {
+                             "owner":  "Thunzyy",
+                             "number":  4,
+                             "url":  "https://github.com/users/Thunzyy/projects/4",
+                             "status_columns":  [
+                                                    "Feature Idea",
+                                                    "Backlog",
+                                                    "Ready",
+                                                    "In progress",
+                                                    "In review",
+                                                    "Done"
+                                                ]
+                         },
+    "github_project":  {
+                           "owner":  "Thunzyy",
+                           "number":  17,
+                           "title":  "Spotify_migration_tool - Hermes Agile Kanban",
+                           "url":  "https://github.com/users/Thunzyy/projects/17"
+                       },
+    "pcfixe_workflow":  {
+                            "kit_path":  "%USERPROFILE%\\hermes-agile-github-template",
+                            "codex_command":  "codex-agile -Issue \u003cnum\u003e -Prompt \u0027\u003ctask\u003e\u0027 -Auto",
+                            "start_command":  "agile-start -Issue \u003cnum\u003e",
+                            "handoff_command":  "agile-handoff -Issue \u003cnum\u003e -Summary \u0027\u003cresume\u003e\u0027 -Evidence \u0027\u003cpreuves\u003e\u0027 -Status \u0027In review\u0027 -Push",
+                            "rule":  "Tout travail PCFIXE/Codex doit laisser un commentaire GitHub issue + push/PR pour que n\u0027importe quel agent ou humain puisse reprendre."
+                        },
+    "fields":  {
+                   "idea":  {
+                                "Status":  "Feature Idea",
+                                "Type":  "Feature Idea",
+                                "Decision":  "Proposed"
+                            },
+                   "approved":  {
+                                    "Decision":  "Approved",
+                                    "Type":  "Feature",
+                                    "Status":  "Ready"
+                                },
+                   "dev":  {
+                               "Status":  "In progress"
+                           },
+                   "review":  {
+                                  "Status":  "In review",
+                                  "Evidence":  "Attached"
+                              },
+                   "done":  {
+                                "Status":  "Done",
+                                "Evidence":  "Verified"
+                            }
+               }
+}
