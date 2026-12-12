@@ -291,6 +291,32 @@ async function runLibraryStep(ctx: Ctx, step: LibraryStep | PlaylistFollowStep, 
 
   if (entry.mode === 'dated') await saveDated(ctx, step as LibraryStep, sr, saved);
 
+  if (step.kind === 'liked' && ctx.args.plan.batchLikes && entry.mode === 'single') {
+    while (entry.done < items.length) {
+      ctx.checkAbort();
+      const chunk = items.slice(entry.done, entry.done + 40);
+      const pending = chunk.filter((item) => !saved.has(item.uri));
+      if (pending.length) {
+        try {
+          await dest.put('me/library', { query: { uris: pending.map((item) => item.uri).join(',') } });
+        } catch (error) {
+          if (isFatal(error)) throw error;
+          // Isolate a rejected item using the ordinary per-song path below.
+          break;
+        }
+      }
+      for (const item of chunk) {
+        if (saved.has(item.uri)) reportSkipped(ctx, step.id, sr, item);
+        else {
+          sr.added++;
+          ctx.emit({ type: 'item-added', stepId: step.id, count: 1, name: itemLabel(item) });
+        }
+      }
+      entry.done += chunk.length;
+      stepProgress(ctx, step.id, itemLabel(chunk[chunk.length - 1]));
+    }
+  }
+
   // One by one, oldest first: each save lands on top, so the order is kept.
   while (entry.done < items.length) {
     const item = items[entry.done];

@@ -1,10 +1,11 @@
+import { BatchLikes } from '@/components/app/select-row';
 import { Cover } from '@/components/app/cover';
 import { List, Panel, Screen, SectionTitle } from '@/components/app/screen';
-import { TransferAccounts } from '@/components/app/transfer-accounts';
+import { Accounts } from '@/components/app/accounts';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Text } from '@/components/ui/text';
-import { snapshotOf, useApp, type SavedTransfer } from '@/lib/app-state';
+import { useApp, type SavedTransfer } from '@/lib/app-state';
 import { fmt, useI18n, type Dict } from '@/lib/i18n';
 import { isRetryable, overallProgress, retryableCount, stepTitle, stepTotal } from '@/lib/transfer-view';
 import type { TransferReport } from '@/lib/transfer/runner';
@@ -52,7 +53,11 @@ function Running({ saved }: { saved: SavedTransfer }) {
   const app = useApp();
   const router = useRouter();
   const running = app.run.phase === 'running';
-  useWakeLock(running);
+  const [batchLikes, setBatchLikes] = React.useState(saved.plan.batchLikes ?? false);
+  const hasLikes = saved.plan.steps.some((step) =>
+    step.kind === 'liked' && (saved.progress[step.id]?.done ?? 0) < step.total
+  );
+
   const now = useNow(running);
   const { done, total } = overallProgress(saved);
   const percent = total ? Math.floor((done / total) * 100) : 100;
@@ -72,48 +77,50 @@ function Running({ saved }: { saved: SavedTransfer }) {
             ? t.networkError
             : stopping
               ? t.stopping
-              : t.stoppedTitle; // no page title any more: the bar says it is paused
+              : t.stoppedTitle;
+
+  const message = app.run.error === 'launcher' ? t.launcherError
+    : running && quotaText && saved.jobId ? quotaText + ' ' + t.scheduled
+    : running ? quotaText ?? (waitMin ? t.waitSpotify(waitMin) : null) : errorText;
 
   return (
-    <Screen
-      bottomBar={
-        running ? (
-          <View className="flex-row items-center justify-between gap-4">
-            <Text className={cn('flex-1 text-sm', waitMin ? 'text-foreground' : 'text-muted-foreground')}>
-              {waitMin ? t.waitSpotify(waitMin) : t.keepOpen}
-            </Text>
-            <Button size="lg" variant="outline" onPress={app.pause}>
-              <Text>{t.pause}</Text>
-            </Button>
-          </View>
-        ) : (
-          <View className="flex-row items-center justify-end gap-2">
-            {errorText ? (
-              <Text className={cn('flex-1 text-sm', app.run.error ? 'text-destructive' : 'text-muted-foreground')}>
-                {errorText}
-              </Text>
-            ) : null}
-            <Button size="lg" variant="ghost" onPress={() => router.replace('/')}>
-              <Text>{t.back}</Text>
-            </Button>
-            <Button size="lg" disabled={stopping} onPress={app.resume}>
-              <Text>{t.resume}</Text>
-            </Button>
-          </View>
-        )
-      }>
+    <Screen>
       <Panel>
-        <TransferAccounts {...accountsOf(saved, app)} />
-
+        <Accounts readOnly saved={saved} />
+        {message ? (
+          <View className="rounded-xl border border-border bg-card px-4 py-3">
+            <Text role="alert" className="text-center text-sm font-medium text-foreground">{message}</Text>
+          </View>
+        ) : null}
         <View className="gap-3">
           <View className="flex-row items-end justify-between gap-4">
             <Text className="text-4xl font-semibold tabular-nums leading-none">{percent} %</Text>
             <Text className="pb-0.5 text-sm tabular-nums text-muted-foreground">
-              {remaining && !waitMin ? `${t.remaining(remaining)}  ·  ` : ''}
+              {remaining && !waitMin && !quotaText ? `${t.remaining(remaining)}  ·  ` : ''}
               {t.outOfItems(done, total)}
             </Text>
           </View>
           <Progress value={percent} className="h-2 bg-neutral-800" />
+        </View>
+
+        {!running && !stopping && hasLikes ? (
+          <BatchLikes checked={batchLikes} onChange={setBatchLikes} />
+        ) : null}
+        <View className="flex-row flex-wrap items-center justify-center gap-3">
+          {running ? (
+            <Button size="lg" variant="outline" onPress={app.pause}>
+              <Text>{t.pause}</Text>
+            </Button>
+          ) : (
+            <>
+              <Button size="lg" variant="ghost" disabled={stopping} onPress={() => router.replace('/')}>
+                <Text>{t.back}</Text>
+              </Button>
+              <Button size="lg" disabled={stopping} onPress={() => app.resume(batchLikes)}>
+                <Text>{quotaText ? t.schedule : t.resume}</Text>
+              </Button>
+            </>
+          )}
         </View>
 
         <ActivityList saved={saved} limit={6} />
@@ -190,14 +197,6 @@ function Running({ saved }: { saved: SavedTransfer }) {
   );
 }
 
-/** Both accounts of the transfer: as saved when it started, or as connected for older saved transfers. */
-function accountsOf(saved: SavedTransfer, app: ReturnType<typeof useApp>) {
-  return {
-    source: saved.sourceProfile ?? snapshotOf(app.accounts.source.profile),
-    dest: saved.destProfile ?? snapshotOf(app.accounts.dest.profile),
-  };
-}
-
 /** What was just copied, newest first, like a live log. */
 function ActivityList({ saved, limit = 60 }: { saved: SavedTransfer; limit?: number }) {
   const { t } = useI18n();
@@ -247,34 +246,6 @@ function GroupHeader({ label, first }: { label: string; first?: boolean }) {
   );
 }
 
-/** Keeps the screen on while a transfer runs (web), so a sleeping phone does not pause it. */
-function useWakeLock(on: boolean) {
-  React.useEffect(() => {
-    const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } });
-    if (!on || !nav?.wakeLock) return;
-    let lock: { release(): Promise<void> } | null = null;
-    let cancelled = false;
-    const acquire = () => {
-      if (document.visibilityState !== 'visible') return;
-      nav.wakeLock!.request('screen').then(
-        (l) => {
-          if (cancelled) l.release().catch(() => {});
-          else lock = l;
-        },
-        () => {}
-      );
-    };
-    acquire();
-    // The browser drops the lock when the page is hidden: take it again on return.
-    document.addEventListener('visibilitychange', acquire);
-    return () => {
-      cancelled = true;
-      document.removeEventListener('visibilitychange', acquire);
-      lock?.release().catch(() => {});
-    };
-  }, [on]);
-}
-
 function itemReason(f: { uri?: string; status?: number }, t: Dict): string {
   if (!f.uri) return t.stepStopped;
   if (f.status === 404) return t.notFoundItem;
@@ -317,32 +288,9 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
   failed.sort((a, b) => Number(b.retry) - Number(a.retry));
 
   return (
-    <Screen
-      bottomBar={
-        <View className="flex-row justify-end gap-2">
-          <Button
-            size="lg"
-            variant="ghost"
-            onPress={async () => {
-              await app.discard();
-              router.replace('/');
-            }}>
-            <Text>{t.newTransfer}</Text>
-          </Button>
-          {retryable ? (
-            <Button size="lg" onPress={app.retry}>
-              <Text>{t.retryFailed(retryable)}</Text>
-            </Button>
-          ) : (
-            <Button size="lg" onPress={() => Linking.openURL(SPOTIFY)}>
-              <Text>{t.openSpotify}</Text>
-            </Button>
-          )}
-        </View>
-      }>
+    <Screen>
       <Panel>
-        <TransferAccounts {...accountsOf(saved, app)} />
-
+        <Accounts readOnly saved={saved} />
         <List className="flex-row">
           <Stat label={t.statAdded} value={report.totals.added} tone="good" />
           <View className="w-px bg-border" />
@@ -408,6 +356,26 @@ function Report({ saved, report }: { saved: SavedTransfer; report: TransferRepor
           })}
         </List>
 
+        <View className="flex-row flex-wrap justify-center gap-2">
+          <Button
+            size="lg"
+            variant="ghost"
+            onPress={async () => {
+              await app.discard();
+              router.replace('/');
+            }}>
+            <Text>{t.newTransfer}</Text>
+          </Button>
+          {retryable ? (
+            <Button size="lg" onPress={app.retry}>
+              <Text>{t.retryFailed(retryable)}</Text>
+            </Button>
+          ) : (
+            <Button size="lg" onPress={() => Linking.openURL(SPOTIFY)}>
+              <Text>{t.openSpotify}</Text>
+            </Button>
+          )}
+        </View>
         <ActivityList saved={saved} />
       </Panel>
     </Screen>

@@ -48,6 +48,7 @@ export interface PlaylistFollowStep extends BaseStep {
 export type PlanStep = LibraryStep | PlaylistCopyStep | PlaylistFollowStep;
 
 export interface TransferPlan {
+  batchLikes?: boolean;
   version: 1;
   createdAt: string;
   sourceUserId: string;

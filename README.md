@@ -1,6 +1,6 @@
 # Spotify Migration Tool
 
-Copy your whole Spotify library from one account to another: liked songs, playlists, saved albums, podcasts, saved episodes and followed artists. Everything lands in the same order as on the old account.
+Copy your whole Spotify library from one account to another: liked songs, playlists, saved albums, podcasts, saved episodes and followed artists. Ordered mode is the default.
 
 Built with Expo (React Native) and [React Native Reusables](https://reactnativereusables.com) (shadcn/ui for React Native). It runs in the browser on your computer; the same code runs on iOS and Android.
 
@@ -27,7 +27,8 @@ Built with Expo (React Native) and [React Native Reusables](https://reactnativer
    - **Windows**: `start.bat` or `start-windows.bat` (offers to install Node.js with winget if it is missing)
    - **macOS**: `start-mac.command` (first time: right-click, then Open)
    - **Linux**: `start.sh`
-3. The browser opens on `http://127.0.0.1:8081` or the next available port through 8091. Set `PORT` to pin a specific port. Keep the launcher window open during the transfer.
+3. The browser opens on `http://127.0.0.1:8081` or the next available port through 8091. Set `PORT` to pin a specific port. The local launcher runs the transfer even after you close the browser. Keep the launcher running and the computer awake. Reopen the same address in the same browser profile to check progress.
+4. To reduce requests, optionally choose batches of 40 liked songs. Spotify may change the order within each batch. When a quota deadline is available, the launcher waits until it passes. Use Pause to cancel scheduled resumption.
 
 The first launch installs the dependencies and builds the app, which takes a few minutes. Node.js 20 or newer is required.
 

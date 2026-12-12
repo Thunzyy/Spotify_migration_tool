@@ -1,3 +1,4 @@
+import { useI18n } from '@/lib/i18n';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { Check } from 'lucide-react-native';
@@ -70,6 +71,18 @@ export function Tag({ children }: { children: React.ReactNode }) {
   return (
     <View className="rounded-full bg-secondary px-2 py-0.5">
       <Text className="text-xs text-muted-foreground">{children}</Text>
+    </View>
+  );
+}
+
+export function BatchLikes({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  const { t } = useI18n();
+  return (
+    <View className="w-full gap-1">
+      <View className="rounded-xl border border-border bg-card">
+        <SelectRow first label={t.batchLikes} checked={checked} onToggle={() => onChange(!checked)} />
+      </View>
+      <Text className="px-1 text-[13px] text-muted-foreground">{t.batchDetail}</Text>
     </View>
   );
 }

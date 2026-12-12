@@ -1,9 +1,12 @@
+import { jobCommand, type JobStatus } from './transfer/job';
+import { activityOf, haltError } from './transfer/activity';
 import {
   AuthError,
   createTokenProvider,
   disconnect as clearSession,
   hasSession,
   startLogin,
+  sessionFor,
   type Role,
 } from '@/lib/spotify/auth';
 import {
@@ -32,7 +35,7 @@ import {
   isCopyable,
 } from '@/lib/transfer/library';
 import { buildPlan, type Category, type SourceSnapshot, type TransferPlan } from '@/lib/transfer/plan';
-import { runTransfer, type Progress, type TransferEvent, type TransferReport } from '@/lib/transfer/runner';
+import { runTransfer, type Progress, type TransferReport } from '@/lib/transfer/runner';
 import { newReadStats, type LibraryItem, type PlaylistSummary, type Profile, type SkippedItem } from '@/lib/transfer/types';
 import { mergeReports, prepareRetry } from '@/lib/transfer-view';
 import {
@@ -63,6 +66,7 @@ export type Library = {
 };
 
 export type SavedTransfer = {
+  jobId?: string;
   plan: TransferPlan;
   progress: Progress;
   report?: TransferReport;
@@ -91,23 +95,7 @@ const ACTIVITY_MAX = 200;
 export const snapshotOf = (p?: Profile): AccountSnapshot | undefined =>
   p ? { name: p.displayName, id: p.id, ...(p.email ? { email: p.email } : {}), ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}) } : undefined;
 
-function activityOf(e: TransferEvent): Activity | null {
-  const at = Date.now();
-  switch (e.type) {
-    case 'item-added':
-      return { at, kind: 'added', stepId: e.stepId, count: e.count, ...(e.name ? { name: e.name } : {}) };
-    case 'item-skipped':
-      return e.reason === 'already-there' ? { at, kind: 'already', stepId: e.stepId, ...(e.name ? { name: e.name } : {}) } : null;
-    case 'item-failed':
-      return { at, kind: 'failed', stepId: e.stepId, ...(e.name ? { name: e.name } : {}) };
-    case 'step-done':
-      return { at, kind: 'step-done', stepId: e.stepId };
-    default:
-      return null;
-  }
-}
-
-export type RunError = 'accounts' | 'network' | 'expired' | 'limit';
+export type RunError = 'launcher' | 'accounts' | 'network' | 'expired' | 'limit';
 export type RunState = {
   /** 'stopping': pause was asked, the request in flight is settling. */
   phase: 'idle' | 'running' | 'stopping' | 'paused' | 'finished';
@@ -146,7 +134,7 @@ type Actions = {
   preparePlan: () => TransferPlan | null;
   start: (plan: TransferPlan) => void;
   pause: () => void;
-  resume: () => void;
+  resume: (batchLikes?: boolean) => void;
   /** Redo what failed in a finished transfer. */
   retry: () => void;
   discard: () => Promise<void>;
@@ -172,12 +160,6 @@ const relayFetch: typeof fetch | undefined =
     ? (input, init) =>
         fetch(typeof input === 'string' && input.startsWith(API_BASE) ? '/api/spotify/v1/' + input.slice(API_BASE.length) : input, init)
     : undefined;
-
-function haltError(status?: number): RunError {
-  if (status === 401) return 'expired';
-  if (status === 429) return 'limit';
-  return 'network';
-}
 
 export function classifyError(e: unknown): AccountError {
   if (e instanceof SpotifyApiError && e.status === 403) return 'refused';
@@ -213,6 +195,8 @@ export function AppProvider({
   const runRef = React.useRef<ActiveRun | null>(null);
   /** A discarded run that may still have a request in flight. */
   const drainingRef = React.useRef<ActiveRun[]>([]);
+  const deferredLoad = React.useRef(false);
+  const jobRef = React.useRef<string | null>(null);
   const startingRef = React.useRef(false);
   const transferRef = React.useRef<SavedTransfer | null>(state.transfer);
   const stateRef = React.useRef(state);
@@ -330,6 +314,11 @@ export function AppProvider({
           [role]: cached ? { status: 'ready', profile: cached.profile, counts: cached.counts } : { status: 'loading' },
         },
       }));
+      // An active launcher already owns the two sessions. Avoid duplicate reads during a reload.
+      if (jobRef.current && cached) {
+        deferredLoad.current = true;
+        return;
+      }
       try {
         const reuse = cached && (fresh(cached.profileAt) || quotaRef.current > Date.now() || waitRef.current > Date.now());
         const profile = reuse ? cached.profile : await fetchProfile(clients[role]);
@@ -396,10 +385,11 @@ export function AppProvider({
         void saveFileClientId(stored); // saved before the file existed: share it now
       }
       transferRef.current = transfer;
+      if (transfer?.jobId && !transfer.report) jobRef.current = transfer.jobId;
       patch({
         clientId: clientId ?? process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID ?? null,
         transfer,
-        run: { waitUntil: waitUntil ?? undefined, phase: transfer && !transfer.report ? 'paused' : transfer?.report ? 'finished' : 'idle' },
+        run: { waitUntil: waitUntil ?? undefined, phase: jobRef.current ? 'running' : transfer && !transfer.report ? 'paused' : transfer?.report ? 'finished' : 'idle' },
         // Set up before the guide existed: both logins are there, nothing to guide.
         onboarded: onboardedFlag ?? (sourceSession && destSession),
         quotaUntil: quotaUntil && quotaUntil > Date.now() ? quotaUntil : null,
@@ -420,7 +410,7 @@ export function AppProvider({
       quotaRef.current = 0;
       void remove('quotaUntil');
       patch({ quotaUntil: null });
-      reloadAccounts();
+      if (!jobRef.current) void reloadAccounts();
     }, Math.max(0, state.quotaUntil - Date.now()) + 1000);
     return () => clearTimeout(timer);
   }, [fixed, state.quotaUntil, patch, reloadAccounts]);
@@ -436,6 +426,54 @@ export function AppProvider({
     [fixed, patch]
   );
 
+  const syncJob = React.useCallback((id: string, status: JobStatus | null) => {
+    const saved = transferRef.current;
+    if (jobRef.current !== id || !saved) return;
+    if (!status) {
+      jobRef.current = null;
+      persistTransfer({ ...saved, jobId: undefined });
+      patch({ run: { phase: 'paused', error: 'launcher' } });
+      return;
+    }
+    const { run, activity, quotaUntil, progress, earlier, report } = status;
+    const active = run.phase === 'running' || run.phase === 'stopping';
+    if (!active) jobRef.current = null;
+    if (quotaUntil > Date.now() && quotaUntil > quotaRef.current) {
+      quotaRef.current = quotaUntil;
+      void saveJSON('quotaUntil', quotaUntil);
+      patch({ quotaUntil });
+    }
+    persistTransfer({ ...saved, jobId: active ? id : undefined, progress, earlier, report });
+    patch({ run, activity });
+  }, [patch, persistTransfer]);
+
+  const jobId = state.transfer?.jobId;
+  React.useEffect(() => {
+    if (!jobId && deferredLoad.current) {
+      deferredLoad.current = false;
+      void reloadAccounts();
+    }
+  }, [jobId, reloadAccounts]);
+  React.useEffect(() => {
+    if (fixed || !jobId || !state.ready) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (cancelled || jobRef.current !== jobId) return;
+      try {
+        const status = await jobCommand(jobId, 'status');
+        if (!cancelled) syncJob(jobId, status);
+      } catch {
+        if (!cancelled) patch((s) => ({ run: { ...s.run, error: 'launcher' } }));
+      }
+      if (!cancelled && jobRef.current === jobId) {
+        timer = setTimeout(poll, quotaRef.current > Date.now() ? 5000 : 1000);
+      }
+    };
+    void poll();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [fixed, jobId, state.ready, patch, syncJob]);
+
   /** Stops the current run, if any, and waits for its last request to settle. */
   const stopRun = React.useCallback(async () => {
     for (const run of [runRef.current, ...drainingRef.current]) {
@@ -449,7 +487,7 @@ export function AppProvider({
   const execute = React.useCallback(
     async (getSaved: () => SavedTransfer | null) => {
       // A double tap must not start two runs: only one start is handled at a time.
-      if (!clients || startingRef.current) return;
+      if (!clients || startingRef.current || jobRef.current) return;
       startingRef.current = true;
       // Never two runs writing at once: the previous one finishes its request first.
       try {
@@ -476,6 +514,35 @@ export function AppProvider({
       ) {
         patch({ run: { phase: 'paused', error: 'accounts' } });
         startingRef.current = false;
+        return;
+      }
+
+      if (Platform.OS === 'web' && !__DEV__) {
+        const id = crypto.randomUUID();
+        try {
+          const [from, to] = await Promise.all([sessionFor('source'), sessionFor('dest')]);
+          const clientId = stateRef.current.clientId;
+          if (!from || !to || !clientId) {
+            patch({ run: { phase: 'paused', error: 'expired' } });
+            return;
+          }
+          // Store the handle before submitting. Reloads only observe the job, never restart it.
+          const submitted = { ...saved, jobId: id };
+          await saveJSON('transfer', submitted);
+          jobRef.current = id;
+          transferRef.current = submitted;
+          patch({ run: { phase: 'running' } });
+          const status = await jobCommand(id, 'start', {
+            saved, clientId, source: from, dest: to,
+            notBefore: Math.max(0, quotaRef.current, waitRef.current),
+          });
+          syncJob(id, status);
+        } catch {
+          if (jobRef.current === id) patch({ transfer: transferRef.current, run: { phase: 'running', error: 'launcher' } });
+          else patch({ run: { phase: 'paused', error: 'launcher' } });
+        } finally {
+          startingRef.current = false;
+        }
         return;
       }
 
@@ -555,7 +622,7 @@ export function AppProvider({
         settle();
       }
     },
-    [clients, patch, persistTransfer, stopRun]
+    [clients, patch, persistTransfer, stopRun, syncJob]
   );
 
   const selectedPlaylistIds = React.useMemo(
@@ -650,12 +717,25 @@ export function AppProvider({
       });
     },
     pause: () => {
+      const id = jobRef.current;
+      if (id) {
+        patch({ run: { phase: 'stopping' } });
+        void jobCommand(id, 'pause').then(
+          (status) => syncJob(id, status),
+          () => patch({ run: { phase: 'running', error: 'launcher' } }),
+        );
+        return;
+      }
       if (!runRef.current) return patch({ run: { phase: 'paused' } });
       runRef.current.controller.abort();
       patch((s) => ({ run: { ...s.run, phase: 'stopping' } }));
     },
-    resume: () => {
-      if (!fixed) execute(() => transferRef.current);
+    resume: (batchLikes) => {
+      if (!fixed) execute(() => {
+        const saved = transferRef.current;
+        if (!saved || batchLikes === undefined) return saved;
+        return { ...saved, plan: { ...saved.plan, batchLikes } };
+      });
     },
     retry: () => {
       if (fixed) return;
@@ -670,6 +750,7 @@ export function AppProvider({
       patch({ onboarded: true });
     },
     discard: async () => {
+      if (jobRef.current || startingRef.current) return;
       const run = runRef.current;
       runRef.current = null; // the stopped run then saves nothing over the discard
       if (run) drainingRef.current.push(run);

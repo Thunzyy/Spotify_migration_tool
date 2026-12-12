@@ -1,3 +1,5 @@
+import { AuthError, requestToken, tokenProvider, type StoredToken } from './oauth';
+export { AuthError } from './oauth';
 import { loadJSON, remove, saveJSON } from '@/lib/storage';
 import type { TokenProvider } from '@/lib/spotify/client';
 import * as AuthSession from 'expo-auth-session';
@@ -34,17 +36,7 @@ const DISCOVERY = {
   tokenEndpoint: 'https://accounts.spotify.com/api/token',
 };
 
-type StoredToken = { accessToken: string; refreshToken?: string; expiresAt: number; scope?: string };
 type PendingLogin = { role: Role; verifier: string; redirectUri: string; clientId: string };
-
-export class AuthError extends Error {
-  /** 401 for an expired session, so code that only knows HTTP statuses reads it right. */
-  readonly status?: number;
-  constructor(public code: 'denied' | 'state' | 'exchange' | 'expired', message?: string) {
-    super(message ?? code);
-    if (code === 'expired') this.status = 401;
-  }
-}
 
 const tokenKey = (role: Role) => `token.${role}`;
 
@@ -73,22 +65,6 @@ function randomString(length: number): string {
 async function challengeFor(verifier: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   return base64Url(new Uint8Array(digest));
-}
-
-async function requestToken(body: Record<string, string>): Promise<StoredToken> {
-  const res = await fetch(DISCOVERY.tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body).toString(),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new AuthError(body.grant_type === 'refresh_token' ? 'expired' : 'exchange', json.error_description ?? json.error);
-  return {
-    accessToken: json.access_token,
-    refreshToken: json.refresh_token,
-    expiresAt: Date.now() + (json.expires_in ?? 3600) * 1000,
-    scope: json.scope,
-  };
 }
 
 /**
@@ -166,27 +142,10 @@ export async function disconnect(role: Role): Promise<void> {
   await Promise.all([remove(tokenKey(role)), remove(`account.${role}`)]);
 }
 
-/** Access tokens last one hour: refresh a minute early, or when the API says 401. */
+export function sessionFor(role: Role) {
+  return loadJSON<StoredToken>(tokenKey(role));
+}
+
 export function createTokenProvider(clientId: string, role: Role): TokenProvider {
-  let refreshing: Promise<StoredToken> | null = null;
-  return async ({ forceRefresh } = {}) => {
-    const token = await loadJSON<StoredToken>(tokenKey(role));
-    if (!token) throw new AuthError('expired');
-    if (!forceRefresh && token.expiresAt - Date.now() > 60_000) return token.accessToken;
-    if (!token.refreshToken) throw new AuthError('expired');
-    refreshing ??= requestToken({
-      grant_type: 'refresh_token',
-      refresh_token: token.refreshToken,
-      client_id: clientId,
-    })
-      .then(async (fresh) => {
-        const next = { ...fresh, refreshToken: fresh.refreshToken ?? token.refreshToken };
-        await saveJSON(tokenKey(role), next);
-        return next;
-      })
-      .finally(() => {
-        refreshing = null;
-      });
-    return (await refreshing).accessToken;
-  };
+  return tokenProvider(clientId, () => sessionFor(role), (token) => saveJSON(tokenKey(role), token));
 }

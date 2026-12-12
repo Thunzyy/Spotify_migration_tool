@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
-import { useApp, type Account } from '@/lib/app-state';
+import { useApp, type Account, type SavedTransfer } from '@/lib/app-state';
 import { fmt, useI18n } from '@/lib/i18n';
 import type { Role } from '@/lib/spotify/auth';
 import { cn } from '@/lib/utils';
@@ -22,9 +22,21 @@ export function initials(name?: string) {
 }
 
 /** The two accounts side by side, source then destination, as two cards. Read-only: status only, no buttons. */
-export function Accounts({ readOnly }: { readOnly?: boolean }) {
+export function Accounts({ readOnly, saved }: { readOnly?: boolean; saved?: SavedTransfer }) {
   const app = useApp();
-  const { source, dest } = app.accounts;
+  const shown = (role: Role): Account => {
+    const current = app.accounts[role];
+    if (!saved) return current;
+    const id = role === 'source' ? saved.sourceId : saved.destId;
+    const snapshot = role === 'source' ? saved.sourceProfile : saved.destProfile;
+    if (current.profile?.id === id) return current;
+    return {
+      status: 'ready',
+      profile: { id, displayName: snapshot?.name ?? id, email: snapshot?.email, imageUrl: snapshot?.imageUrl },
+    };
+  };
+  const source = shown('source');
+  const dest = shown('dest');
   const sameAccount = source.status === 'ready' && dest.status === 'ready' && source.profile?.id === dest.profile?.id;
   // Destination first: it owns the Spotify app.
   const next: Role | null = dest.status !== 'ready' ? 'dest' : source.status !== 'ready' ? 'source' : null;
@@ -141,12 +153,12 @@ function AccountCard({
             <Text className="text-xl font-semibold" numberOfLines={1}>
               {account.profile!.displayName}
             </Text>
-            <Text className="break-all text-center text-sm text-muted-foreground" selectable>
+            <Text className="max-w-full text-center text-sm text-muted-foreground" numberOfLines={1} selectable>
               {account.profile!.email ?? t.spotifyId(account.profile!.id)}
             </Text>
           </View>
-          <Counts account={account} />
-          {otherError ? (
+          {!readOnly || account.counts ? <Counts account={account} /> : null}
+          {otherError && !readOnly ? (
             <View className="items-center gap-1">
               <Text className="text-center text-sm text-muted-foreground">{otherError}</Text>
               <Button size="sm" variant="ghost" onPress={() => app.reloadAccounts()}>
@@ -166,16 +178,14 @@ function AccountCard({
                 </>
               )}
             </View>
-          ) : (
+          ) : readOnly ? null : (
             <View className="items-center gap-2">
               <View className="rounded-full bg-primary/15 px-3 py-1">
                 <Text className="text-xs font-medium text-primary">{t.connectedBadge}</Text>
               </View>
-              {readOnly ? null : (
-                <Button size="sm" variant="ghost" onPress={change}>
-                  <Text className="font-medium text-muted-foreground">{t.change}</Text>
-                </Button>
-              )}
+              <Button size="sm" variant="ghost" onPress={change}>
+                <Text className="font-medium text-muted-foreground">{t.change}</Text>
+              </Button>
             </View>
           )}
         </>

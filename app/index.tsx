@@ -1,7 +1,7 @@
 import { Accounts } from '@/components/app/accounts';
 import { List, Screen, SectionTitle } from '@/components/app/screen';
 import { Cover } from '@/components/app/cover';
-import { Count, SelectRow, Tag } from '@/components/app/select-row';
+import { BatchLikes, Count, SelectRow, Tag } from '@/components/app/select-row';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -48,6 +48,7 @@ export default function HomeScreen() {
   }, [until]);
   const waiting = Math.max(0, Math.ceil((until - now) / 1000));
   const router = useRouter();
+  const [batchLikes, setBatchLikes] = React.useState(false);
   const [starting, setStarting] = React.useState(false);
 
   const { source, dest } = app.accounts;
@@ -61,6 +62,7 @@ export default function HomeScreen() {
   }, [source.status, app.library, app.categories, app.selectedPlaylistIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!app.ready) return <Screen>{null}</Screen>;
+  if (app.transfer && (app.run.phase === 'running' || app.run.phase === 'stopping')) return <Redirect href="/transfer" />;
   if (!app.clientId || !app.onboarded) return <Redirect href="/setup" />;
 
   const playlists = app.library.playlists;
@@ -148,6 +150,9 @@ export default function HomeScreen() {
             <Progress value={percent ?? (100 * completed) / app.categories.length} aria-label={t.preparing} className="h-2 bg-neutral-800" />
           </View>
         ) : null}
+        {choosing && !stillLoading && app.categories.includes('liked') && !!app.library.liked?.length ? (
+          <BatchLikes checked={batchLikes} onChange={setBatchLikes} />
+        ) : null}
         {status ? (
           <Text className={cn('text-center text-sm', bothReady && selectedCount ? 'text-foreground' : 'text-muted-foreground')}>
             {status}
@@ -161,7 +166,7 @@ export default function HomeScreen() {
             const plan = app.preparePlan();
             if (!plan) return;
             setStarting(true);
-            app.start(plan);
+            app.start({ ...plan, batchLikes });
             router.replace('/transfer');
           }}>
           <Text className="text-base font-semibold">{t.start}</Text>

@@ -12,14 +12,11 @@ export function Screen({
   children,
   title,
   action,
-  bottomBar,
 }: {
   children: React.ReactNode;
   /** Page heading, with an optional action aligned on its right. */
   title?: string;
   action?: React.ReactNode;
-  /** Pinned under the scrolling content: the main action stays in reach. */
-  bottomBar?: React.ReactNode;
 }) {
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -37,11 +34,6 @@ export function Screen({
           {children}
         </View>
       </ScrollView>
-      {bottomBar ? (
-        <View className="items-center border-t border-border bg-background px-4 py-3 sm:px-6">
-          <View className="w-full max-w-2xl">{bottomBar}</View>
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 }

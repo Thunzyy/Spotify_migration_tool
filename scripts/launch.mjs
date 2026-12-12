@@ -4,6 +4,7 @@ import { printBanner } from './banner.mjs';
 import { execSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import os from 'node:os';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,12 +73,20 @@ const TYPES = {
 };
 
 const require = createRequire(import.meta.url);
+require('tsx/cjs');
+const handleJob = require('./background.ts').createJobHandler(
+  fetch, path.join(os.homedir(), '.spotify-migration', 'last-transfer.json')
+);
 const { handleSettings } = require('./settings-env.cjs');
 const { handleSpotify } = require('./spotify-proxy.cjs');
 
 const server = http.createServer((req, res) => {
   if (req.method === 'HEAD' && req.url === '/_spotify-migration') {
     res.writeHead(204, { 'X-Spotify-Migration': 'ready' }).end();
+    return;
+  }
+  if (req.url === '/api/transfer') {
+    void handleJob(req, res);
     return;
   }
   if (handleSettings(req, res) || handleSpotify(req, res)) return;
