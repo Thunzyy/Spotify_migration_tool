@@ -14,6 +14,8 @@ import {
   type QuotaGate,
   type SpotifyClient,
 } from '@/lib/spotify/client';
+import { clearLibrary, fresh, openLibrary, pageCache } from '@/lib/library-cache';
+import type { PageCache, PageProgress } from '@/lib/transfer/library';
 import { Platform } from 'react-native';
 import { loadFileClientId, saveFileClientId } from '@/lib/settings-file';
 import { loadJSON, remove, saveJSON } from '@/lib/storage';
@@ -55,6 +57,9 @@ export type Library = {
   episodes?: LibraryItem[];
   artists?: LibraryItem[];
   failed: LibraryKey[];
+  progress?: Partial<Record<Category, PageProgress>>;
+  owner?: string;
+  updated?: number;
 };
 
 export type SavedTransfer = {
@@ -133,6 +138,7 @@ type Actions = {
   setClientId: (id: string | null) => Promise<void>;
   connect: (role: Role) => Promise<void>;
   disconnect: (role: Role) => Promise<void>;
+  refreshLibrary: (force: boolean) => void;
   reloadAccounts: () => Promise<void>;
   toggleCategory: (c: Category) => void;
   togglePlaylist: (id: string) => void;
@@ -211,6 +217,8 @@ export function AppProvider({
   const transferRef = React.useRef<SavedTransfer | null>(state.transfer);
   const stateRef = React.useRef(state);
   stateRef.current = state;
+  const generations = React.useRef({ source: 0, dest: 0 });
+  const waitRef = React.useRef(0);
   const quotaRef = React.useRef<number>(state.quotaUntil ?? 0);
 
   const patch = React.useCallback((p: Partial<State> | ((s: State) => Partial<State>)) => {
@@ -232,47 +240,90 @@ export function AppProvider({
         getToken: createTokenProvider(state.clientId!, role),
         gate,
         fetchImpl: relayFetch,
+        waitUntil: () => waitRef.current,
         onRateLimit: (ms) => {
-          if (ms >= 5000) setState((s) => ({ ...s, run: { ...s.run, waitUntil: Date.now() + ms } }));
+          const waitUntil = Math.max(waitRef.current, Date.now() + ms);
+          waitRef.current = waitUntil;
+          void saveJSON('waitUntil', waitUntil).catch(() => undefined);
+          setState((s) => ({ ...s, run: { ...s.run, waitUntil } }));
         },
       });
     return { source: make('source'), dest: make('dest') };
   }, [state.clientId]);
 
   const loadLibrary = React.useCallback(
-    (client: SpotifyClient) => {
+    async (client: SpotifyClient, profile: Profile, active: () => boolean, force = false) => {
+      const owner = JSON.stringify([state.clientId, profile.id]);
+      const stats = newReadStats();
+      const loaders: Record<Category, (cache: PageCache) => Promise<LibraryItem[] | PlaylistSummary[]>> = {
+        liked: (cache) => fetchLikedTracks(client, stats, cache),
+        playlists: (cache) => fetchPlaylists(client, cache),
+        albums: (cache) => fetchSavedAlbums(client, cache),
+        shows: (cache) => fetchSavedShows(client, cache),
+        episodes: (cache) => fetchSavedEpisodes(client, cache),
+        artists: (cache) => fetchFollowedArtists(client, cache),
+      };
+      type Selection = Pick<State, 'categories' | 'playlistIds'> & { owner: string };
       patch({ library: { failed: [] } });
-      const loaders: [LibraryKey, () => Promise<unknown>][] = [
-        ['liked', async () => {
-          const stats = newReadStats();
-          const items = await fetchLikedTracks(client, stats);
-          patch((s) => ({ library: { ...s.library, likedLocal: stats.localItems } }));
-          return items;
-        }],
-        ['playlists', () => fetchPlaylists(client)],
-        ['albums', () => fetchSavedAlbums(client)],
-        ['shows', () => fetchSavedShows(client)],
-        ['episodes', () => fetchSavedEpisodes(client)],
-        ['artists', () => fetchFollowedArtists(client)],
-      ];
-      for (const [key, load] of loaders) {
-        load().then(
-          (items) => patch((s) => ({ library: { ...s.library, [key]: items } })),
-          () => patch((s) => ({ library: { ...s.library, failed: [...s.library.failed, key] } }))
+      const [snapshot, saved] = await Promise.all([
+        openLibrary(owner, force, active),
+        loadJSON<Selection>('selection').catch(() => null),
+      ]);
+      if (!active()) return;
+      patch({
+        library: { failed: [], owner, updated: snapshot?.created ?? Date.now() },
+        categories: saved?.owner === owner ? saved.categories : ALL_CATEGORIES,
+        playlistIds: saved?.owner === owner ? saved.playlistIds : null,
+      });
+      for (const key of ALL_CATEGORIES) {
+        const cache = pageCache(snapshot, key, active, (value) => {
+          if (!active()) return;
+          patch((s) => ({
+            library: { ...s.library, progress: { ...s.library.progress, [key]: value } },
+          }));
+        });
+        loaders[key](cache).then(
+          (items) => {
+            if (!active()) return;
+            patch((s) => {
+              const source = s.accounts.source;
+              const count = s.library.progress?.[key]?.total ?? items.length;
+              const counts = { ...source.counts, [key]: count };
+              return {
+                library: { ...s.library, [key]: items, ...(key === 'liked' ? { likedLocal: stats.localItems } : {}) },
+                accounts: { ...s.accounts, source: { ...source, counts } },
+              };
+            });
+          },
+          () => {
+            if (active()) patch((s) => ({ library: { ...s.library, failed: [...s.library.failed, key] } }));
+          },
         );
       }
     },
-    [patch]
+    [patch, state.clientId]
   );
+
+  React.useEffect(() => {
+    const owner = state.library.owner;
+    if (!fixed && owner) {
+      void saveJSON('selection', { owner, categories: state.categories, playlistIds: state.playlistIds }).catch(() => undefined);
+    }
+  }, [fixed, state.library.owner, state.categories, state.playlistIds]);
 
   const loadAccount = React.useCallback(
     async (role: Role) => {
+      const generation = ++generations.current[role];
+      const active = () => generation === generations.current[role];
       if (!clients || !(await hasSession(role))) {
-        patch((s) => ({ accounts: { ...s.accounts, [role]: { status: 'empty' } } }));
+        if (active()) patch((s) => ({
+          accounts: { ...s.accounts, [role]: { status: 'empty' } },
+          ...(role === 'source' ? { library: { failed: [] }, playlistIds: null } : {}),
+        }));
         return;
       }
-      // Last known account first, so a restart or a busy Spotify never shows it as logged out.
       const cached = await loadJSON<CachedAccount>(accountKey(role));
+      if (!active()) return;
       patch((s) => ({
         accounts: {
           ...s.accounts,
@@ -280,25 +331,32 @@ export function AppProvider({
         },
       }));
       try {
-        const profile = await fetchProfile(clients[role]);
+        const reuse = cached && (fresh(cached.profileAt) || quotaRef.current > Date.now() || waitRef.current > Date.now());
+        const profile = reuse ? cached.profile : await fetchProfile(clients[role]);
+        if (!active()) return;
+        const profileAt = reuse ? cached.profileAt : Date.now();
         const same = cached?.profile.id === profile.id;
         const counts = same ? cached?.counts : undefined;
         patch((s) => ({ accounts: { ...s.accounts, [role]: { status: 'ready', profile, counts } } }));
-        void saveJSON(accountKey(role), { profile, counts, countsAt: same ? cached?.countsAt : undefined });
-        if (role === 'source') loadLibrary(clients.source);
-        if (!countsAreFresh(cached, profile.id)) {
-          fetchLibraryCounts(clients[role]).then((fresh) => {
-            void saveJSON(accountKey(role), { profile, counts: fresh, countsAt: Date.now() } satisfies CachedAccount);
-            patch((s) =>
-              s.accounts[role].profile?.id === profile.id
-                ? { accounts: { ...s.accounts, [role]: { ...s.accounts[role], counts: fresh } } }
-                : {},
-            );
+        if (!reuse) void saveJSON(accountKey(role), { profile, profileAt, counts, countsAt: same ? cached?.countsAt : undefined });
+        if (role === 'source') {
+          await loadLibrary(clients.source, profile, active);
+        } else if (!countsAreFresh(cached, profile.id) && quotaRef.current <= Date.now()) {
+          fetchLibraryCounts(clients.dest).then((freshCounts) => {
+            if (!active() || !Object.keys(freshCounts).length) return;
+            void saveJSON(accountKey(role), { profile, profileAt, counts: freshCounts, countsAt: Date.now() } satisfies CachedAccount);
+            patch((s) => ({ accounts: { ...s.accounts, dest: { ...s.accounts.dest, counts: freshCounts } } }));
           });
         }
       } catch (e) {
+        if (!active()) return;
         const error = classifyError(e);
-        if (error === 'expired' || error === 'refused') void remove(accountKey(role));
+        if (error === 'expired' || error === 'refused') {
+          void remove(accountKey(role));
+        } else if (role === 'source' && cached && quotaRef.current > Date.now()) {
+          await loadLibrary(clients.source, cached.profile, active);
+          if (!active()) return;
+        }
         patch((s) => ({ accounts: { ...s.accounts, [role]: afterLoadError(s.accounts[role], error) } }));
       }
     },
@@ -316,7 +374,7 @@ export function AppProvider({
       return;
     }
     (async () => {
-      const [stored, fromFile, transfer, onboardedFlag, sourceSession, destSession, quotaUntil] = await Promise.all([
+      const [stored, fromFile, transfer, onboardedFlag, sourceSession, destSession, quotaUntil, waitUntil] = await Promise.all([
         loadJSON<string>('clientId'),
         loadFileClientId(),
         loadJSON<SavedTransfer>('transfer'),
@@ -324,12 +382,14 @@ export function AppProvider({
         hasSession('source'),
         hasSession('dest'),
         loadJSON<number>('quotaUntil'),
+        loadJSON<number>('waitUntil'),
       ]);
+      waitRef.current = waitUntil ?? 0;
       quotaRef.current = quotaUntil ?? 0;
       // The file is shared by every browser: it wins. Logins made with another Client ID no longer apply.
       let clientId = stored;
       if (fromFile && fromFile !== stored) {
-        if (stored) await Promise.all([clearSession('source'), clearSession('dest')]);
+        if (stored) await Promise.all([clearSession('source'), clearSession('dest'), clearLibrary(), remove('selection')]);
         await saveJSON('clientId', fromFile);
         clientId = fromFile;
       } else if (stored && fromFile === null) {
@@ -339,7 +399,7 @@ export function AppProvider({
       patch({
         clientId: clientId ?? process.env.EXPO_PUBLIC_SPOTIFY_CLIENT_ID ?? null,
         transfer,
-        run: { phase: transfer && !transfer.report ? 'paused' : transfer?.report ? 'finished' : 'idle' },
+        run: { waitUntil: waitUntil ?? undefined, phase: transfer && !transfer.report ? 'paused' : transfer?.report ? 'finished' : 'idle' },
         // Set up before the guide existed: both logins are there, nothing to guide.
         onboarded: onboardedFlag ?? (sourceSession && destSession),
         quotaUntil: quotaUntil && quotaUntil > Date.now() ? quotaUntil : null,
@@ -349,7 +409,8 @@ export function AppProvider({
   }, [fixed, patch]);
 
   React.useEffect(() => {
-    if (!fixed && state.ready && clients) reloadAccounts();
+    if (Platform.OS === 'web' && window.location.pathname === '/callback') return;
+    if (!fixed && state.ready && clients) void reloadAccounts();
   }, [fixed, state.ready, clients, reloadAccounts]);
 
   // The quota comes back: load the accounts again, once.
@@ -506,7 +567,10 @@ export function AppProvider({
     setClientId: async (id) => {
       if (fixed) return patch({ clientId: id }); // screenshots touch neither storage nor .env
       // Logins belong to an app: a new Client ID needs new logins.
-      if (id !== state.clientId) await Promise.all([clearSession('source'), clearSession('dest')]);
+      if (id === state.clientId) return;
+      generations.current.source++;
+      generations.current.dest++;
+      await Promise.all([clearSession('source'), clearSession('dest'), clearLibrary(), remove('selection')]);
       if (id) await saveJSON('clientId', id);
       else await remove('clientId');
       await saveFileClientId(id);
@@ -522,13 +586,20 @@ export function AppProvider({
       }
     },
     disconnect: async (role) => {
+      generations.current[role]++;
       await clearSession(role);
+      if (role === 'source') await Promise.all([clearLibrary(), remove('selection')]);
       patch((s) => ({
         accounts: { ...s.accounts, [role]: { status: 'empty' } },
         ...(role === 'source' ? { library: { failed: [] }, playlistIds: null } : {}),
       }));
     },
     reloadAccounts,
+    refreshLibrary: (force) => {
+      if (fixed || !clients || !state.accounts.source.profile || quotaRef.current > Date.now()) return;
+      const generation = ++generations.current.source;
+      void loadLibrary(clients.source, state.accounts.source.profile, () => generation === generations.current.source, force);
+    },
     toggleCategory: (c) =>
       patch((s) => ({
         categories: s.categories.includes(c) ? s.categories.filter((x) => x !== c) : [...s.categories, c],

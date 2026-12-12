@@ -11,10 +11,10 @@ export type Account = {
 };
 
 /** Last known profile and counts of a logged-in account, shown at once on the next start. */
-export type CachedAccount = { profile: Profile; counts?: LibraryCounts; countsAt?: number };
+export type CachedAccount = { profileAt?: number; profile: Profile; counts?: LibraryCounts; countsAt?: number };
 
 export const accountKey = (role: 'source' | 'dest') => `account.${role}`;
-export const COUNTS_TTL_MS = 15 * 60_000;
+export const COUNTS_TTL_MS = 6 * 60 * 60_000;
 
 /** A login that still works stays on screen; only a dead or refused login empties the card. */
 export function afterLoadError(current: Account, error: AccountError): Account {

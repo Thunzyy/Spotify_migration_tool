@@ -1,4 +1,4 @@
-import type { SpotifyClient } from '@/lib/spotify/client';
+import { API_BASE, type Query, type SpotifyClient } from '@/lib/spotify/client';
 import type {
   Category,
   LibraryItem,
@@ -15,6 +15,7 @@ export const PAGE_SIZE = 50;
 interface Paging<T> {
   items?: (T | null)[] | null;
   next?: string | null;
+  total?: number;
 }
 
 interface Image {
@@ -29,6 +30,76 @@ interface MediaObject {
   type?: string;
   artists?: { name?: string | null }[] | null;
   show?: { name?: string | null } | null;
+}
+
+export type PageProgress = { read: number; total?: number };
+export type LibraryPage = {
+  items: (LibraryItem | PlaylistSummary)[];
+  local: SkippedItem[];
+  count: number;
+  total?: number;
+  next?: { path: string; query?: Query };
+};
+export type PageCache = {
+  read(index: number): Promise<LibraryPage | undefined>;
+  write(index: number, page: LibraryPage): Promise<void>;
+  progress(value: PageProgress): void;
+  active(): boolean;
+};
+
+/** Keep only normalized items and the continuation, never an entire Spotify response. */
+async function readPages<T, R extends LibraryItem | PlaylistSummary>(
+  c: SpotifyClient, path: string, convert: (entry: T, stats: ReadStats) => R | null,
+  cache?: PageCache, stats?: ReadStats,
+): Promise<R[]> {
+  const artists = path === 'me/following';
+  const seen = new Set<string>();
+  const result: R[] = [];
+  let request: LibraryPage['next'] = { path, query: artists ? { type: 'artist', limit: PAGE_SIZE } : { limit: PAGE_SIZE } };
+  let read = 0;
+  let total: number | undefined;
+  let fromCache = !!cache;
+  for (let index = 0; request; index++) {
+    const key = JSON.stringify(request);
+    if (seen.has(key)) throw new Error('Repeated library page');
+    seen.add(key);
+    let page = fromCache ? await cache?.read(index) : undefined;
+    if (cache && !cache.active()) throw new Error('Library changed');
+    if (!page) {
+      // Never mix an older tail with a newly fetched page.
+      fromCache = false;
+      type Block = Paging<T> & { cursors?: { after?: string | null } };
+      if (/^https?:/i.test(request.path) && !request.path.startsWith(API_BASE)) {
+        throw new Error('Invalid library page');
+      }
+      const response: Block & { artists?: Block } = await c.get(request.path, request.query);
+      if (cache && !cache.active()) throw new Error('Library changed');
+      const block: Block | undefined = artists ? response.artists : response;
+      if (!block || !Array.isArray(block.items)) throw new Error('Missing library page');
+      const local = { skippedLocal: 0, localItems: [] };
+      const items: R[] = [];
+      for (const raw of block.items) {
+        const item = raw && convert(raw, local);
+        if (item) items.push(item);
+      }
+      const after = block.cursors?.after;
+      const next: LibraryPage['next'] = block.next ? { path: block.next }
+        : artists && after && block.items.length && after !== request.query?.after
+          ? { path, query: { type: 'artist', limit: PAGE_SIZE, after } } : undefined;
+      page = { items, local: local.localItems, next, count: block.items.length, total: block.total };
+      await cache?.write(index, page);
+    }
+    result.push(...(page.items as R[]));
+    if (stats) {
+      stats.localItems.push(...page.local);
+      stats.skippedLocal += page.local.length;
+    }
+    read += page.count;
+    total = page.total ?? total;
+    cache?.progress({ read, total });
+    request = page.next;
+  }
+  return result;
 }
 
 /** Collect every item of a paginated endpoint, following `next` links, in Spotify order. */
@@ -128,23 +199,17 @@ export async function fetchLibraryCounts(c: SpotifyClient): Promise<LibraryCount
   return counts;
 }
 
-export async function fetchLikedTracks(c: SpotifyClient, stats?: ReadStats): Promise<LibraryItem[]> {
-  const raw = await collectPages<{ added_at?: string; track?: MediaObject | null; item?: MediaObject | null }>(
-    c,
-    'me/tracks',
-  );
-  const out: LibraryItem[] = [];
-  for (const entry of raw) {
+export function fetchLikedTracks(c: SpotifyClient, stats?: ReadStats, cache?: PageCache) {
+  type Entry = { added_at?: string; track?: MediaObject | null; item?: MediaObject | null };
+  return readPages(c, 'me/tracks', (entry: Entry, local) => {
     const track = entry.item ?? entry.track;
-    if (!track) continue;
+    if (!track) return null;
     if (isLocal(track)) {
-      recordLocal(stats, track);
-      continue;
+      recordLocal(local, track);
+      return null;
     }
-    const item = toItem(track, 'spotify:track:', entry.added_at);
-    if (item) out.push(item);
-  }
-  return out;
+    return toItem(track, 'spotify:track:', entry.added_at);
+  }, cache, stats);
 }
 
 // --- Playlists --------------------------------------------------------------
@@ -180,9 +245,8 @@ export function toPlaylistSummary(pl: RawPlaylist): PlaylistSummary {
 }
 
 /** Playlists in library order (most recent first). */
-export async function fetchPlaylists(c: SpotifyClient): Promise<PlaylistSummary[]> {
-  const raw = await collectPages<RawPlaylist>(c, 'me/playlists');
-  return raw.filter((pl) => pl && pl.id).map(toPlaylistSummary);
+export async function fetchPlaylists(c: SpotifyClient, cache?: PageCache): Promise<PlaylistSummary[]> {
+  return readPages(c, 'me/playlists', (pl: RawPlaylist) => pl.id ? toPlaylistSummary(pl) : null, cache);
 }
 
 /** Track and episode URIs of a playlist in order; local files and unavailable entries are skipped. */
@@ -212,49 +276,19 @@ export function isCopyable(pl: Pick<PlaylistSummary, 'ownerId' | 'collaborative'
 
 // --- Albums, shows, episodes, artists ---------------------------------------
 
-async function fetchSaved(c: SpotifyClient, path: string, key: string, prefix: string): Promise<LibraryItem[]> {
-  const raw = await collectPages<Record<string, unknown>>(c, path);
-  const out: LibraryItem[] = [];
-  for (const entry of raw) {
+function fetchSaved(c: SpotifyClient, path: string, key: string, cache?: PageCache) {
+  return readPages(c, path, (entry: Record<string, unknown>) => {
     const obj = (entry[key] ?? entry.item) as MediaObject | null | undefined;
-    const item = toItem(obj, prefix, entry.added_at as string | undefined);
-    if (item) out.push(item);
-  }
-  return out;
+    return toItem(obj, 'spotify:' + key + ':', entry.added_at as string | undefined);
+  }, cache);
 }
 
-/** Saved albums, newest first. */
-export const fetchSavedAlbums = (c: SpotifyClient) => fetchSaved(c, 'me/albums', 'album', 'spotify:album:');
-/** Saved podcasts, newest first. */
-export const fetchSavedShows = (c: SpotifyClient) => fetchSaved(c, 'me/shows', 'show', 'spotify:show:');
-/** Saved episodes, newest first. */
-export const fetchSavedEpisodes = (c: SpotifyClient) => fetchSaved(c, 'me/episodes', 'episode', 'spotify:episode:');
+export const fetchSavedAlbums = (c: SpotifyClient, cache?: PageCache) => fetchSaved(c, 'me/albums', 'album', cache);
+export const fetchSavedShows = (c: SpotifyClient, cache?: PageCache) => fetchSaved(c, 'me/shows', 'show', cache);
+export const fetchSavedEpisodes = (c: SpotifyClient, cache?: PageCache) => fetchSaved(c, 'me/episodes', 'episode', cache);
 
-/** Followed artists (no save date), using cursor paging. */
-export async function fetchFollowedArtists(c: SpotifyClient): Promise<LibraryItem[]> {
-  type Block = Paging<MediaObject> & { cursors?: { after?: string | null } | null };
-  type Page = { artists?: Block };
-  const out: LibraryItem[] = [];
-  const seenCursors = new Set<string>();
-  let page: Page | null = await c.get<Page>('me/following', { type: 'artist', limit: PAGE_SIZE });
-  while (page) {
-    const block: Block | undefined = page.artists;
-    const items = block?.items ?? [];
-    for (const a of items) {
-      const item = toItem(a, 'spotify:artist:');
-      if (item) out.push(item);
-    }
-    const after = block?.cursors?.after ?? null;
-    if (block?.next) {
-      page = await c.get<Page>(block.next);
-    } else if (after && items.length > 0 && !seenCursors.has(after)) {
-      seenCursors.add(after);
-      page = await c.get<Page>('me/following', { type: 'artist', limit: PAGE_SIZE, after });
-    } else {
-      page = null;
-    }
-  }
-  return out;
+export function fetchFollowedArtists(c: SpotifyClient, cache?: PageCache) {
+  return readPages(c, 'me/following', (artist: MediaObject) => toItem(artist, 'spotify:artist:'), cache);
 }
 
 // --- Snapshot loading -------------------------------------------------------

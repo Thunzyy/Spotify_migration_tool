@@ -152,6 +152,10 @@ const en = {
   openSpotify: 'Open Spotify',
   interrupted: (done: number, total: number) => `A transfer stopped at ${fmt(done)} of ${fmt(total)}.`,
   discard: 'Discard',
+  preparing: 'Preparing your library',
+  refreshLibrary: 'Refresh',
+  updatedAt: (time: string) => 'Updated at ' + time,
+  waitSeconds: (seconds: number) => 'Spotify paused requests. Resuming in ' + fmt(seconds) + ' s.',
   loading: 'Loading',
   language: 'Language',
 };
@@ -305,6 +309,10 @@ const fr: Dict = {
   openSpotify: 'Ouvrir Spotify',
   interrupted: (done, total) => `Un transfert s’est arrêté à ${fmt(done)} sur ${fmt(total)}.`,
   discard: 'Abandonner',
+  preparing: 'Préparation de ta bibliothèque',
+  refreshLibrary: 'Actualiser',
+  updatedAt: (time) => 'Mise à jour à ' + time,
+  waitSeconds: (seconds) => 'Pause Spotify. Reprise dans ' + fmt(seconds) + ' s.',
   loading: 'Chargement',
   language: 'Langue',
 };

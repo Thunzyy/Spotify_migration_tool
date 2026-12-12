@@ -26,6 +26,8 @@ export interface CreateClientOptions {
   getToken: TokenProvider;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
+  /** Shared cooldown deadline, including after reload. */
+  waitUntil?: () => number;
   /** Called before waiting out a 429, with the wait Spotify asked for. */
   onRateLimit?: (waitMs: number) => void;
   /** Shared by every client: until when a spent quota blocks all calls (epoch ms). */
@@ -106,6 +108,12 @@ export function createSpotifyClient(opts: CreateClientOptions): SpotifyClient {
     let forceRefresh = false;
 
     for (;;) {
+      // Other requests and a reloaded tab share the same Spotify cooldown.
+      const remaining = (opts.waitUntil?.() ?? 0) - now();
+      if (remaining > 0) {
+        await sleep(remaining);
+        continue;
+      }
       // Spotify said when the quota comes back: sending anything before only wastes it.
       if (opts.gate && opts.gate.until() > now()) throw new SpotifyApiError(429, 'Quota exceeded', QUOTA_BODY);
       const token = await opts.getToken(forceRefresh ? { forceRefresh: true } : undefined);

@@ -5,7 +5,8 @@ import { Count, SelectRow, Tag } from '@/components/app/select-row';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Progress } from '@/components/ui/progress';
+import { preparationPercent } from '@/lib/library-cache';
 import { Text } from '@/components/ui/text';
 import { isCopyable, useApp, type LibraryKey } from '@/lib/app-state';
 import { fmt, useI18n } from '@/lib/i18n';
@@ -31,9 +32,21 @@ const CATEGORY_ICONS: Record<Category, LucideIcon> = {
 };
 
 export default function HomeScreen() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const [now, setNow] = React.useState(Date.now);
   const app = useApp();
   const quotaText = useQuotaText();
+  const until = app.run.waitUntil ?? 0;
+  React.useEffect(() => {
+    setNow(Date.now());
+    if (until <= Date.now()) return;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= until) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [until]);
+  const waiting = Math.max(0, Math.ceil((until - now) / 1000));
   const router = useRouter();
   const [starting, setStarting] = React.useState(false);
 
@@ -57,11 +70,42 @@ export default function HomeScreen() {
   const unreadable = app.categories.filter((c) => app.library.failed.includes(c as LibraryKey));
   const stillLoading = app.categories.some((c) => app.library[c as LibraryKey] === undefined && !app.library.failed.includes(c as LibraryKey));
 
+  const percent = preparationPercent(app.categories, app.library, app.library.progress);
+  const completed = app.categories.filter((key) => app.library[key] !== undefined).length;
+  const pending = CATEGORIES.some((key) => !app.library[key] && !app.library.failed.includes(key));
+  const failed = app.library.failed.length > 0;
+  const updated = app.library.updated && new Date(app.library.updated).toLocaleTimeString(lang, {
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+
+  function statusText() {
+    if (sameAccount) return t.nextChange;
+    if (source.error === 'refused' || dest.error === 'refused') return t.nextFix(source.error === 'refused' ? 'source' : 'dest');
+    if (quotaText || source.error === 'quota' || dest.error === 'quota') return quotaText ?? t.quotaExceeded;
+    if (waiting) return t.waitSeconds(waiting);
+    if (source.error === 'limited' || dest.error === 'limited') return t.accountLimited;
+    if (source.status === 'loading' || dest.status === 'loading') return t.loading;
+    if (!bothReady) return t.nextConnect(dest.status === 'ready' ? 'source' : 'dest');
+    if (unreadable.length) return t.unreadable(unreadable.map((c) => t[c].toLowerCase()).join(', '));
+    if (stillLoading) return null;
+    if (!selectedCount) return t.nothingSelected;
+    return dest.profile ? t.toEmail(selectedCount, dest.profile.email ?? dest.profile.displayName) : t.selectedItems(selectedCount);
+  }
+  const status = statusText();
+
   const count = (c: Category): React.ReactNode => {
     const key = c as LibraryKey;
     if (app.library.failed.includes(key)) return <Text className="text-sm text-destructive">{t.loadFailed}</Text>;
     const items = app.library[key];
-    if (!items) return <Skeleton className="h-4 w-10" />;
+    if (!items) {
+      const page = app.library.progress?.[key];
+      return (
+        <Text className="text-sm tabular-nums text-primary">
+          {page ? fmt(page.read) + (page.total != null ? ' / ' + fmt(page.total) : '') : t.loading + '…'}
+        </Text>
+      );
+    }
+    if (stillLoading) return <Text className="text-sm tabular-nums text-primary">{fmt(items.length)}</Text>;
     const on = app.categories.includes(c);
     if (c === 'playlists') {
       // Same unit as the total: songs of copied playlists, 1 per followed playlist.
@@ -93,35 +137,26 @@ export default function HomeScreen() {
       <Accounts />
 
       <View className="items-center gap-4">
-        <Text
-          className={cn('text-center text-sm', bothReady && selectedCount ? 'text-foreground' : 'text-muted-foreground')}
-          numberOfLines={2}>
-          {sameAccount
-            ? t.nextChange
-            : source.error === 'refused' || dest.error === 'refused'
-              ? t.nextFix(source.error === 'refused' ? 'source' : 'dest')
-              : quotaText || source.error === 'quota' || dest.error === 'quota'
-                ? (quotaText ?? t.quotaExceeded)
-              : source.error === 'limited' || dest.error === 'limited'
-                ? t.accountLimited
-              : source.status === 'loading' || dest.status === 'loading'
-                ? t.loading
-              : !bothReady
-                ? t.nextConnect(dest.status === 'ready' ? 'source' : 'dest')
-                : selectedCount
-                  ? dest.profile
-                    ? t.toEmail(selectedCount, dest.profile.email ?? dest.profile.displayName)
-                    : t.selectedItems(selectedCount)
-                  : stillLoading
-                    ? t.loading
-                    : unreadable.length
-                      ? t.unreadable(unreadable.map((c) => t[c].toLowerCase()).join(', '))
-                      : t.nothingSelected}
-        </Text>
+        {choosing && stillLoading ? (
+          <View className="w-full gap-2">
+            <View className="flex-row items-center justify-between gap-2">
+              <Text className="shrink text-[15px] font-medium">{t.preparing}</Text>
+              <Text className="font-semibold tabular-nums text-primary">
+                {percent == null ? completed + ' / ' + app.categories.length : percent + '%'}
+              </Text>
+            </View>
+            <Progress value={percent ?? (100 * completed) / app.categories.length} aria-label={t.preparing} className="h-2 bg-neutral-800" />
+          </View>
+        ) : null}
+        {status ? (
+          <Text className={cn('text-center text-sm', bothReady && selectedCount ? 'text-foreground' : 'text-muted-foreground')}>
+            {status}
+          </Text>
+        ) : null}
         <Button
           size="lg"
           className="h-12 rounded-full px-10"
-          disabled={!bothReady || !selectedCount || starting}
+          disabled={!bothReady || !selectedCount || starting || !!quotaText || waiting > 0}
           onPress={() => {
             const plan = app.preparePlan();
             if (!plan) return;
@@ -136,6 +171,15 @@ export default function HomeScreen() {
       {choosing ? (
         <View className="gap-6">
           <View className="gap-2">
+            {!pending && updated ? (
+              <View className="flex-row items-center justify-between">
+                <Text className="text-sm text-muted-foreground">{t.updatedAt(updated)}</Text>
+                <Button variant="ghost" size="sm" disabled={!!quotaText || waiting > 0}
+                  onPress={() => app.refreshLibrary(!failed)}>
+                  <Text>{failed ? t.retry : t.refreshLibrary}</Text>
+                </Button>
+              </View>
+            ) : null}
             <List>
               {CATEGORIES.map((c, i) => (
                 <SelectRow
@@ -150,7 +194,7 @@ export default function HomeScreen() {
                     />
                   }
                   aside={
-                    c === 'playlists' && playlists?.length ? (
+                    !stillLoading && c === 'playlists' && playlists?.length ? (
                       <Text className="text-sm text-muted-foreground" numberOfLines={1}>
                         {(() => {
                           const picked = playlists.filter((pl) => app.selectedPlaylistIds.includes(pl.id));

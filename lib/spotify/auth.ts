@@ -135,6 +135,7 @@ export async function startLogin(clientId: string, role: Role): Promise<boolean>
     client_id: clientId,
     code_verifier: request.codeVerifier ?? '',
   });
+  await remove('account.' + role);
   await saveJSON(tokenKey(role), token);
   return true;
 }
@@ -152,6 +153,7 @@ export async function completeWebLogin(params: { code?: string; state?: string; 
     client_id: pending.clientId,
     code_verifier: pending.verifier,
   });
+  await remove('account.' + pending.role);
   await saveJSON(tokenKey(pending.role), token);
   return pending.role;
 }
