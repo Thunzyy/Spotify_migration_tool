@@ -14,9 +14,9 @@ body:
     attributes:
       label: Étapes de reproduction
       value: |
-        1. 
-        2. 
-        3. 
+        1.
+        2.
+        3.
     validations:
       required: true
   - type: textarea

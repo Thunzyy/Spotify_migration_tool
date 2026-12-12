@@ -20,9 +20,9 @@ body:
     attributes:
       label: Critères d'acceptation
       value: |
-        - [ ] 
-        - [ ] 
-        - [ ] 
+        - [ ]
+        - [ ]
+        - [ ]
     validations:
       required: true
   - type: textarea
