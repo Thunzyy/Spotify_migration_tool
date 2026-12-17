@@ -1,0 +1,27 @@
+name: spotify-migration
+services:
+  migration:
+    build: .
+    image: spotify-migration:1.0.0
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - progress:/data
+      - keys:/keys
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    stop_grace_period: 70s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+volumes:
+  progress:
+  keys:

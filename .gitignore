@@ -1,0 +1,23 @@
+node_modules/
+dist/
+web-build/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Existing installations can retain old local caches and credentials.
+.expo/
+expo-env.d.ts
+.cache-source
+.cache-dest
+__pycache__/
+.venv/
+*.key
+*.jks
+*.pem
+*.p8
+*.p12
+*.mobileprovision

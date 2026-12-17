@@ -1,0 +1,11 @@
+**
+!package.json
+!package-lock.json
+!vite.config.mts
+!tsconfig.json
+!index.html
+!docs/spotify.svg
+!src/**
+src/**/*.test.ts
+**/.env*
+**/*.key

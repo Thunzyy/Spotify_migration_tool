@@ -1,0 +1,41 @@
+{
+  "name": "spotify-migration-tool",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node src/server/launch.mjs",
+    "dev": "vite --host 127.0.0.1 --port 8081",
+    "build": "vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.21.0",
+    "react": "~19.2.3",
+    "react-dom": "~19.2.3",
+    "react-router-dom": "^7.12.0",
+    "tailwind-merge": "^3.5.0",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "~19.2.10",
+    "@types/react-dom": "~19.2.3",
+    "@vitejs/plugin-react": "^5.1.4",
+    "autoprefixer": "^10.4.22",
+    "esbuild": "^0.28.2",
+    "postcss": "^8.5.6",
+    "prettier": "^3.8.3",
+    "prettier-plugin-tailwindcss": "^0.8.0",
+    "tailwindcss": "^3.4.14",
+    "typescript": "~6.0.3",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}
